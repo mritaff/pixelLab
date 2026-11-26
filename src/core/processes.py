@@ -7,6 +7,7 @@ acrescente um Process na lista PROCESSES.
 """
 from ops import color
 from ops import intensity
+from ops import spatial
 from core.models import Param, Process, ProcessResult
 
 
@@ -51,6 +52,10 @@ def run_equalization(image):
 def run_slicing(image, a, b, keep_background):
     return ProcessResult(intensity.intensity_slicing(image, a, b, keep_background))
 
+# --- módulo "spatial" --------------------------------------------------------
+
+def run_gaussian(image, ksize, sigma):
+    return ProcessResult(spatial.gaussian_filter(image, ksize, sigma))
 
 # --- Registro ----------------------------------------------------------
 
@@ -72,6 +77,10 @@ PROCESSES = [
         Param("a", "Início A", "int", default=100, min=0, max=255),
         Param("b", "Fim B", "int", default=150, min=0, max=255),
         Param("keep_background", "Preservar fundo", "bool", default=True),
+    ]),
+    Process("Média gaussiana", run_gaussian, [
+        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
+        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1)
     ]),
 ]
 
