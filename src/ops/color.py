@@ -1,48 +1,39 @@
 import cv2
 import numpy as np
 
-def is_grayscale(image) -> bool:
+def is_grayscale(image: np.ndarray, tol: int = 0) -> bool:
     """
-    Retorna False se a PNG tem informação de cor (vale habilitar as funções RGB)
-    e True se ela é em escala de cinza, mesmo que esteja salva com 3 ou 4 canais.
-    """
+    True se a imagem tem 1 canal ou se B, G e R são iguais.
 
-    # 1 canal: (H, W) ou (H, W, 1)
+    `tol` é a diferença máxima aceita entre canais. Use 0 para formatos
+    sem perda (PNG) e um valor pequeno para JPEG/WebP, cuja compressão
+    pode criar diferenças mínimas em imagens que na verdade são cinza.
+    """
     if image.ndim == 2 or image.shape[2] == 1:
         return True
+    b, g, r = (image[:, :, i].astype(np.int16) for i in range(3))
+    return np.abs(b - g).max() <= tol and np.abs(g - r).max() <= tol
 
-    # 3 ou 4 canais (BGR / BGRA): ignora o alpha e compara B, G e R
-    b, g, r = image[:, :, 0], image[:, :, 1], image[:, :, 2]
-    return (np.array_equal(b, g) and np.array_equal(g, r))
+def to_gray(image: np.ndarray) -> np.ndarray:
+    """Devolve a imagem com 1 canal (não altera se já estiver em cinza)."""
+    if image.ndim == 2:
+        return image
+    if image.shape[2] == 1:
+        return image[:, :, 0]
+    return cv2.cvtColor(image[:, :, :3], cv2.COLOR_BGR2GRAY)
 
-def decompose_rgb(image, channel: str):
-    """
-    Recebe uma imagem e um canal entre {"R", "G", "B"}.
-    Retorna uma imagem apenas com o canal selecionado.
-    """
+def split_rgb(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Separa os canais R, G e B (o OpenCV guarda em ordem BGR)."""
     b, g, r = cv2.split(image)
-    null_matrix = np.zeros_like(b)  # cria uma matriz de zeros do mesmo tamanho da imagem
-    format = {
-        "r": [null_matrix, null_matrix, r],
-        "g": [null_matrix, g, null_matrix],
-        "b": [b, null_matrix, null_matrix]
-    }
+    return r, g, b
 
-    processed_image = cv2.merge(format[channel.lower()])
-    return processed_image
-
-def decompose_hsv(image, channel: str):
+def split_hsv(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Recebe uma imagem e um canal entre {"H", "S", "V"}.
-    Retorna uma imagem apenas com o canal selecionado.
+    Separa os canais H, S e V.
+
+    No OpenCV, H vai de 0 a 179 (graus / 2). Ele é reescalado para 0–255
+    para ser exibido como imagem em cinza com contraste completo.
     """
-    imagem_hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-
-    h, s, v = cv2.split(imagem_hsv)
-    channels = {
-        "h": h,
-        "s": s,
-        "v": v
-    }
-
-    return channels[channel.lower()]
+    h, s, v = cv2.split(cv2.cvtColor(image, cv2.COLOR_BGR2HSV))
+    h = np.rint(h.astype(np.float32) * 255 / 179).astype(np.uint8)
+    return h, s, v
