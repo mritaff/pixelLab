@@ -131,6 +131,7 @@ Todas as camadas assumem estas regras:
 | Equalização de histograma | cinza | — | Usa a distribuição acumulada como transformação, `s = round(255 · CDF(r))`, espalhando as intensidades pela faixa toda. Exibe os histogramas antes e depois e a média de intensidade. |
 | Fatiamento por intensidade | cinza e cor | faixa `[A, B]`, preservar fundo | Destaca os pixels em `[A, B]` com 255. Fora da faixa, mantém o valor original ou zera, conforme a opção. Imagens coloridas são convertidas para cinza antes. |
 | Filtro de média gaussiana | cinza e cor | sigma e tamanho do kernel (ímpar) | Calcula a média ponderada dos pixels vizinhos, com pesos dados por uma função gaussiana bidimensional (pixels mais próximos do centro pesam mais). Serve para reduzir ruído e para atenuar aliasing antes de reduzir o tamanho de uma imagem. Com sigma = 0, o valor é calculado a partir do tamanho do kernel. |
+| Filtros de mediana, mínimo e máximo | cinza e cor | tamanho do kernel (ímpar) | Aplica operações de vizinhança não lineares: o mediano remove ruídos estilo "sal e pimenta" preservando bordas; o mínimo (erosão) escurece a imagem e reduz regiões claras; o máximo (dilatação) clareia a imagem e expande regiões claras. |
 
 ---
 
@@ -264,7 +265,6 @@ Todas as telas têm **← Voltar**, e os valores dos parâmetros são lembrados 
 
 | Processo | Parâmetros exigidos | Observações |
 |---|---|---|
-| Filtros de mediana, mínimo e máximo | janela | `cv2.medianBlur`, `cv2.erode`/`cv2.dilate` (mínimo/máximo) |
 | Máscara de aguçamento | ganho, janela | `g = f + k · (f − f_borrada)`; `k = 1` é *unsharp masking*, `k > 1` é *highboost* |
 | Realce por Laplaciano | janela | mostrar **a imagem realçada e o Laplaciano ajustado** (reescalado para [0, 255]) |
 | Gradiente de Sobel | janela | mostrar o gradiente (magnitude); Gx e Gy podem ir em `images` |

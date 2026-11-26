@@ -57,6 +57,15 @@ def run_slicing(image, a, b, keep_background):
 def run_gaussian(image, ksize, sigma):
     return ProcessResult(spatial.gaussian_filter(image, ksize, sigma))
 
+def run_median(image, ksize):
+    return ProcessResult(spatial.median_filter(image, ksize))
+
+def run_min(image, ksize):
+    return ProcessResult(spatial.min_filter(image, ksize))
+
+def run_max(image, ksize):
+    return ProcessResult(spatial.max_filter(image, ksize))
+
 # --- Registro ----------------------------------------------------------
 
 PROCESSES = [
@@ -82,6 +91,15 @@ PROCESSES = [
         Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
         Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1)
     ]),
+    Process("Mediana", run_median, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    Process("Mínimo", run_min, [
+            Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    Process("Máximo", run_max, [
+            Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ])
 ]
 
 
