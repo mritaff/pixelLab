@@ -359,7 +359,3 @@ class App(tk.Tk):
             messagebox.showinfo("Salvo", f"Imagem salva em:\n{path}")
         except ValueError as e:
             messagebox.showerror("Erro", str(e))
-
-
-if __name__ == "__main__":
-    App().mainloop()
