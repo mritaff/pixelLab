@@ -69,23 +69,31 @@ def run_max(image, ksize):
 # --- Registro ----------------------------------------------------------
 
 PROCESSES = [
-    Process("Decomposição RGB", run_rgb, gray=False),
+    # --- Espaço de Cor ---
     Process("Decomposição HSV", run_hsv, gray=False),
-    Process("Limiarização", run_threshold, [
-        Param("k", "Limiar k", "int", default=128, min=0, max=255),
-    ]),
-    Process("Transformação logarítmica", run_log, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
-    ]),
-    Process("Transformação de potência", run_gamma, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
-        Param("gamma", "Gama γ", "float", default=1.0, min=0.1, max=5, step=0.1),
-    ]),
+    Process("Decomposição RGB", run_rgb, gray=False),
+
+    # --- Transformações de Intensidade e Histograma ---
     Process("Equalização de histograma", run_equalization, color=False),
     Process("Fatiamento por intensidade", run_slicing, [
         Param("a", "Início A", "int", default=100, min=0, max=255),
         Param("b", "Fim B", "int", default=150, min=0, max=255),
         Param("keep_background", "Preservar fundo", "bool", default=True),
+    ]),
+    Process("Limiarização", run_threshold, [
+        Param("k", "Limiar k", "int", default=128, min=0, max=255),
+    ]),
+    Process("Transformação de potência", run_gamma, [
+        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
+        Param("gamma", "Gama γ", "float", default=1.0, min=0.1, max=5, step=0.1),
+    ]),
+    Process("Transformação logarítmica", run_log, [
+        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
+    ]),
+
+    # --- Filtros Espaciais ---
+    Process("Máximo", run_max, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
     Process("Média gaussiana", run_gaussian, [
         Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
@@ -95,11 +103,8 @@ PROCESSES = [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
     Process("Mínimo", run_min, [
-            Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
-    Process("Máximo", run_max, [
-            Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
-    ])
 ]
 
 
