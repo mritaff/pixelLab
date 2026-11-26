@@ -3,11 +3,8 @@ import numpy as np
 
 def threshold(image, value):
     """
-    Aplica a limiarização.
-    
-    Parâmetros:
-        image: Imagem de entrada (pode ser colorida ou escala de cinza)
-        value: Limiar
+    Recebe uma imagem e um valor de corte.
+    Retorna uma imagem limiarizada com o valor de corte.
     """
     
     if len(image.shape) == 3:

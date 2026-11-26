@@ -16,9 +16,12 @@ def is_grayscale(image) -> bool:
     return (np.array_equal(b, g) and np.array_equal(g, r))
 
 def decompose_rgb(image, channel: str):
-
+    """
+    Recebe uma imagem e um canal entre {"R", "G", "B"}.
+    Retorna uma imagem apenas com o canal selecionado.
+    """
     b, g, r = cv2.split(image)
-    null_matrix = np.zeros_like(b)
+    null_matrix = np.zeros_like(b)  # cria uma matriz de zeros do mesmo tamanho da imagem
     format = {
         "r": [null_matrix, null_matrix, r],
         "g": [null_matrix, g, null_matrix],
@@ -29,7 +32,10 @@ def decompose_rgb(image, channel: str):
     return processed_image
 
 def decompose_hsv(image, channel: str):
-
+    """
+    Recebe uma imagem e um canal entre {"H", "S", "V"}.
+    Retorna uma imagem apenas com o canal selecionado.
+    """
     imagem_hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
     h, s, v = cv2.split(imagem_hsv)
