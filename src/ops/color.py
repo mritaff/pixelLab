@@ -1,6 +1,20 @@
 import cv2
 import numpy as np
 
+def is_grayscale(image) -> bool:
+    """
+    Retorna False se a PNG tem informação de cor (vale habilitar as funções RGB)
+    e True se ela é em escala de cinza, mesmo que esteja salva com 3 ou 4 canais.
+    """
+
+    # 1 canal: (H, W) ou (H, W, 1)
+    if image.ndim == 2 or image.shape[2] == 1:
+        return True
+
+    # 3 ou 4 canais (BGR / BGRA): ignora o alpha e compara B, G e R
+    b, g, r = image[:, :, 0], image[:, :, 1], image[:, :, 2]
+    return (np.array_equal(b, g) and np.array_equal(g, r))
+
 def decompose_rgb(image, channel: str):
 
     b, g, r = cv2.split(image)
