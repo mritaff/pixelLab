@@ -7,6 +7,7 @@ acrescente um Process na lista PROCESSES.
 """
 from ops import color
 from ops import intensity
+from ops import spatial
 from core.models import Param, Process, ProcessResult
 
 
@@ -51,27 +52,58 @@ def run_equalization(image):
 def run_slicing(image, a, b, keep_background):
     return ProcessResult(intensity.intensity_slicing(image, a, b, keep_background))
 
+# --- módulo "spatial" --------------------------------------------------------
+
+def run_gaussian(image, ksize, sigma):
+    return ProcessResult(spatial.gaussian_filter(image, ksize, sigma))
+
+def run_median(image, ksize):
+    return ProcessResult(spatial.median_filter(image, ksize))
+
+def run_min(image, ksize):
+    return ProcessResult(spatial.min_filter(image, ksize))
+
+def run_max(image, ksize):
+    return ProcessResult(spatial.max_filter(image, ksize))
 
 # --- Registro ----------------------------------------------------------
 
 PROCESSES = [
-    Process("Decomposição RGB", run_rgb, gray=False),
+    # --- Espaço de Cor ---
     Process("Decomposição HSV", run_hsv, gray=False),
-    Process("Limiarização", run_threshold, [
-        Param("k", "Limiar k", "int", default=128, min=0, max=255),
-    ]),
-    Process("Transformação logarítmica", run_log, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
-    ]),
-    Process("Transformação de potência", run_gamma, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
-        Param("gamma", "Gama γ", "float", default=1.0, min=0.1, max=5, step=0.1),
-    ]),
+    Process("Decomposição RGB", run_rgb, gray=False),
+
+    # --- Transformações de Intensidade e Histograma ---
     Process("Equalização de histograma", run_equalization, color=False),
     Process("Fatiamento por intensidade", run_slicing, [
         Param("a", "Início A", "int", default=100, min=0, max=255),
         Param("b", "Fim B", "int", default=150, min=0, max=255),
         Param("keep_background", "Preservar fundo", "bool", default=True),
+    ]),
+    Process("Limiarização", run_threshold, [
+        Param("k", "Limiar k", "int", default=128, min=0, max=255),
+    ]),
+    Process("Transformação de potência", run_gamma, [
+        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
+        Param("gamma", "Gama γ", "float", default=1.0, min=0.1, max=5, step=0.1),
+    ]),
+    Process("Transformação logarítmica", run_log, [
+        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
+    ]),
+
+    # --- Filtros Espaciais ---
+    Process("Máximo", run_max, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    Process("Média gaussiana", run_gaussian, [
+        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
+        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1)
+    ]),
+    Process("Mediana", run_median, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    Process("Mínimo", run_min, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
 ]
 
