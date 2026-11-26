@@ -1,0 +1,63 @@
+import os
+import cv2
+import numpy as np
+import tkinter as tk
+
+from tkinter import filedialog
+from ops.color import is_grayscale, to_gray
+
+SUPPORTED = (".png", ".jpg", ".jpeg", ".webp")
+LOSSY = (".jpg", ".jpeg", ".webp")
+LOSSY_TOLERANCE = 3   # diferença entre canais aceita como "cinza" em formatos com perda
+
+def open_file():
+
+    root = tk.Tk()
+    root.withdraw()
+
+    image_path = filedialog.askopenfilename(
+        title="Selecione uma imagem",
+        filetypes=[
+            ("Arquivos de imagem", "*.jpg *.jpeg *.png *.bmp *.webp"),
+        ]
+    )
+
+    return image_path
+    
+def show_image(image):
+    
+    cv2.imshow("Imagem Selecionada", image)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
+
+def load_image(path: str) -> np.ndarray:
+    """
+    Lê PNG, JPEG ou WebP e padroniza o formato:
+      - imagem em cinza -> array 2D (altura, largura)
+      - imagem colorida -> array 3D BGR (altura, largura, 3)
+
+    Assim, no resto do programa, `image.ndim == 2` basta para saber se é cinza.
+    """
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in SUPPORTED:
+        raise ValueError(f"Formato não suportado: {ext}")
+
+    # JPEG não tem alpha. IMREAD_COLOR aplica a rotação EXIF (fotos de celular),
+    # que o IMREAD_UNCHANGED ignoraria.
+    flag = cv2.IMREAD_COLOR if ext in (".jpg", ".jpeg") else cv2.IMREAD_UNCHANGED
+    image = cv2.imread(path, flag)
+    if image is None:
+        raise ValueError(f"Não foi possível ler a imagem: {path}")
+
+    if image.ndim == 3 and image.shape[2] == 4:   # descarta o canal alpha
+        image = image[:, :, :3]
+
+    tol = LOSSY_TOLERANCE if ext in LOSSY else 0
+    if is_grayscale(image, tol):
+        return to_gray(image)
+    return image
+
+
+def save_image(path: str, image: np.ndarray) -> None:
+    if not cv2.imwrite(path, image):
+        raise ValueError(f"Não foi possível salvar a imagem: {path}")
