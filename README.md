@@ -132,6 +132,7 @@ Todas as camadas assumem estas regras:
 | Fatiamento por intensidade | cinza e cor | faixa `[A, B]`, preservar fundo | Destaca os pixels em `[A, B]` com 255. Fora da faixa, mantém o valor original ou zera, conforme a opção. Imagens coloridas são convertidas para cinza antes. |
 | Filtro de média gaussiana | cinza e cor | sigma e tamanho do kernel (ímpar) | Calcula a média ponderada dos pixels vizinhos, com pesos dados por uma função gaussiana bidimensional (pixels mais próximos do centro pesam mais). Serve para reduzir ruído e para atenuar aliasing antes de reduzir o tamanho de uma imagem. Com sigma = 0, o valor é calculado a partir do tamanho do kernel. |
 | Filtros de mediana, mínimo e máximo | cinza e cor | tamanho do kernel (ímpar) | Aplica operações de vizinhança não lineares: o mediano remove ruídos estilo "sal e pimenta" preservando bordas; o mínimo (erosão) escurece a imagem e reduz regiões claras; o máximo (dilatação) clareia a imagem e expande regiões claras. |
+| Máscara de aguçamento | cinza e cor | tamanho do kernel (ímpar), peso e sigma | Realça bordas e detalhes subtraindo uma versão suavizada (gaussiana) da imagem original para isolar as altas frequências e somando-a de volta: g = f + k · (f - f_blur). Com k = 1, aplica o unsharp masking padrão; com k > 1, realiza high-boost filtering (reforço acentuado). |
 
 ---
 
@@ -265,7 +266,6 @@ Todas as telas têm **← Voltar**, e os valores dos parâmetros são lembrados 
 
 | Processo | Parâmetros exigidos | Observações |
 |---|---|---|
-| Máscara de aguçamento | ganho, janela | `g = f + k · (f − f_borrada)`; `k = 1` é *unsharp masking*, `k > 1` é *highboost* |
 | Realce por Laplaciano | janela | mostrar **a imagem realçada e o Laplaciano ajustado** (reescalado para [0, 255]) |
 | Gradiente de Sobel | janela | mostrar o gradiente (magnitude); Gx e Gy podem ir em `images` |
 | Passa-baixa e passa-alta gaussiano | frequência de corte `D0` | domínio da frequência (FFT); útil mostrar o espectro e o filtro em `images` |

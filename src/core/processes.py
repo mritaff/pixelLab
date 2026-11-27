@@ -66,6 +66,9 @@ def run_min(image, ksize):
 def run_max(image, ksize):
     return ProcessResult(spatial.max_filter(image, ksize))
 
+def run_unsharp(image, weight, ksize, sigma):
+    return ProcessResult(spatial.unsharp_mask(image, weight, ksize, sigma))
+
 # --- Registro ----------------------------------------------------------
 
 PROCESSES = [
@@ -92,6 +95,11 @@ PROCESSES = [
     ]),
 
     # --- Filtros Espaciais ---
+    Process("Máscara de aguçamento", run_unsharp, [
+        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
+        Param("weight", "Peso", "float", default=0.5, min=0.0, max=5.0, step=0.1), # Máximo 3 porque depois disso o contraste fica muito agressivo e gera halos visíveis e amplifica o ruído da imagem
+        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1),
+    ]),
     Process("Máximo", run_max, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
