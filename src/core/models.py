@@ -33,6 +33,10 @@ class Param:
     choices: list[str] = field(default_factory=list)
 
 
+# Categorias exibidas como botões no topo da tela de processos
+CATEGORIES = ("Decomposição", "Transformação", "Filtros", "Ruído")
+
+
 @dataclass
 class Process:
     """Descreve um processo: nome no menu, função, parâmetros e tipos de imagem aceitos."""
@@ -41,6 +45,7 @@ class Process:
     params: list[Param] = field(default_factory=list)
     gray: bool = True    # disponível para imagem em cinza
     color: bool = True   # disponível para imagem colorida
+    category: str = ""   # uma das CATEGORIES (preenchida em processes.py)
 
     def available_for(self, is_gray: bool) -> bool:
         return self.gray if is_gray else self.color

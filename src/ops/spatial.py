@@ -28,3 +28,7 @@ def max_filter(image: np.ndarray, ksize=3):
     
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (ksize, ksize))
     return cv2.dilate(image, kernel)
+
+def unsharp_mask(image: np.ndarray, weight: float = 0.5, ksize: int = 5, sigma: float = 0):
+    blur = gaussian_filter(image, ksize, sigma)
+    return cv2.addWeighted(image, 1 + weight, blur, -weight, 0)
