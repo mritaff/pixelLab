@@ -107,12 +107,22 @@ def run_unsharp(image, weight, ksize, sigma):
 
 # --- Registro ----------------------------------------------------------
 
+def _in(category: str, *processes: Process) -> tuple[Process, ...]:
+    """Marca todos os processos com a categoria e os devolve (para usar com *)."""
+    for p in processes:
+        p.category = category
+    return processes
+
+
 PROCESSES = [
     # --- Espaço de Cor ---
+    *_in("Decomposição",
     Process("Decomposição HSV", run_hsv, gray=False),
     Process("Decomposição RGB", run_rgb, gray=False),
+    ),
 
     # --- Transformações de Intensidade e Histograma ---
+    *_in("Transformação",
     Process("Equalização de histograma", run_equalization, color=False),
     Process("Fatiamento por intensidade", run_slicing, [
         Param("a", "Início A", "int", default=100, min=0, max=255),
@@ -130,7 +140,10 @@ PROCESSES = [
         Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
     ]),
 
+    ),
+
     # --- Filtros Espaciais ---
+    *_in("Filtros",
     Process("Máscara de aguçamento", run_unsharp, [
         Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
         Param("weight", "Peso", "float", default=0.5, min=0.0, max=5.0, step=0.1), # Máximo 3 porque depois disso o contraste fica muito agressivo e gera halos visíveis e amplifica o ruído da imagem
@@ -149,7 +162,10 @@ PROCESSES = [
     Process("Mínimo", run_min, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
+    ),
+
     # --- Ruídos ---
+    *_in("Ruído",
     Process("Ruído gaussiano", run_gaussian_noise, [
         Param("sigma", "Intensidade (desvio padrão σ)", "float", default=20, min=0, max=100, step=1),
         Param("mean", "Média μ", "float", default=0, min=-100, max=100, step=1),
@@ -164,6 +180,7 @@ PROCESSES = [
         Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
         Param("salt_ratio", "Proporção de sal", "float", default=0.5, min=0, max=1, step=0.05),
     ]),
+    ),
 ]
 
 

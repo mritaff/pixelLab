@@ -4,11 +4,16 @@ Interface de testes em Tkinter.
 Telas:
   1. Início      -> abrir imagem
   2. Processos   -> info da imagem, conversão para cinza, lista de processos e parâmetros
-  3. Resultado   -> original x filtrada, imagens acessórias, histogramas, métricas
+  3. Resultado   -> entrada x filtrada, imagens acessórias, histogramas, métricas
+
+Os processos podem ser encadeados: na tela de resultado, "Usar como nova entrada"
+confirma o passo no histórico e o resultado passa a ser a entrada do próximo processo.
 """
 import base64
 import os
 import tkinter as tk
+from dataclasses import dataclass
+from typing import Any
 from tkinter import filedialog, font, messagebox, ttk
 
 import cv2
@@ -16,8 +21,10 @@ import numpy as np
 
 from ops.color import to_gray
 from core.io import load_image, save_image
+from core.models import CATEGORIES, Process, ProcessResult
 from core.processes import available_processes
 
+ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
 ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias e da prévia
 
@@ -51,6 +58,23 @@ def histogram_canvas(parent, hist: np.ndarray, width=512, height=140) -> tk.Canv
     canvas.create_text(2, height + 2, text="0", anchor="nw", font=("TkSmallCaptionFont",))
     canvas.create_text(width - 2, height + 2, text="255", anchor="ne", font=("TkSmallCaptionFont",))
     return canvas
+
+
+@dataclass
+class Step:
+    """Um processo aplicado: o que foi feito, com quê e o que saiu."""
+    process: Process
+    values: dict[str, Any]
+    result: ProcessResult
+    source: np.ndarray            # imagem que entrou no processo (já convertida, se for o caso)
+    prev_working: np.ndarray      # entrada de trabalho antes do passo (para desfazer)
+    prev_convert: bool            # estado da conversão para cinza antes do passo
+
+
+def describe_values(process: Process, values: dict) -> str:
+    labels = {p.name: p.label for p in process.params}
+    return "   ".join(f"{labels[k]} = {round(v, 2) if isinstance(v, float) else v}"
+                      for k, v in values.items())
 
 
 class ScrollFrame(ttk.Frame):
@@ -95,8 +119,12 @@ class App(tk.Tk):
         # Estado
         self.path = None
         self.original = None                       # imagem como foi carregada
+        self.working = None                        # entrada atual (resultado do último passo confirmado)
+        self.history: list[Step] = []              # passos confirmados
         self.convert_var = tk.BooleanVar(value=False)
         self.process = None                        # processo selecionado
+        self.category_var = tk.StringVar(value=ALL)  # categoria exibida na lista
+        self.category_buttons = {}                 # categoria -> botão
         self.param_vars = {}                       # nome -> (Param, variável Tk)
         self.last_values = {}                      # nome do processo -> últimos valores usados
         self.result = None
@@ -108,7 +136,7 @@ class App(tk.Tk):
     # Imagem efetivamente usada nos processos (convertida, se marcado)
     @property
     def image(self) -> np.ndarray:
-        return to_gray(self.original) if self.convert_var.get() else self.original
+        return to_gray(self.working) if self.convert_var.get() else self.working
 
     @property
     def is_gray(self) -> bool:
@@ -158,6 +186,8 @@ class App(tk.Tk):
             return
 
         self.path = path
+        self.working = self.original
+        self.history = []
         self.convert_var.set(False)
         self.process = None
         self.show_menu()
@@ -168,16 +198,28 @@ class App(tk.Tk):
         self.clear()
         self.top_bar(self.show_start, os.path.basename(self.path))
 
+        # Botões de categoria, fixos no topo (fora da área de rolagem)
+        categories = ttk.Frame(self.container)
+        categories.pack(fill="x", pady=(0, 10))
+        self.category_buttons = {}
+        for cat in (ALL, *CATEGORIES):
+            button = ttk.Radiobutton(categories, text=cat, value=cat, style="Toolbutton",
+                                     variable=self.category_var, command=self.refresh_menu)
+            button.pack(side="left", padx=(0, 4))
+            self.category_buttons[cat] = button
+
         body = ttk.Frame(self.container)
         body.pack(fill="both", expand=True)
         left = ttk.Frame(body)
         left.pack(side="left", fill="y")
+        history_box = ttk.LabelFrame(body, text="Histórico", padding=8)
+        history_box.pack(side="right", fill="y")
         right = ttk.Frame(body, padding=(20, 0))
         right.pack(side="left", fill="both", expand=True)
 
-        # Informações da imagem e conversão
-        h, w = self.original.shape[:2]
-        original_gray = self.original.ndim == 2
+        # Informações da imagem de entrada e conversão
+        h, w = self.working.shape[:2]
+        original_gray = self.working.ndim == 2
         ttk.Label(left, text=f"Tamanho: {w} x {h} px").pack(anchor="w")
         ttk.Label(left, text=f"Escala de cinza: {'sim' if original_gray else 'não'}").pack(anchor="w")
         check = ttk.Checkbutton(left, text="Converter para escala de cinza",
@@ -197,18 +239,48 @@ class App(tk.Tk):
         self.params_frame.pack(fill="x")
         self.apply_button = ttk.Button(right, text="Aplicar", command=self.apply)
         self.apply_button.pack(anchor="w", pady=10)
+        self.preview_title = ttk.Label(right, style="Title.TLabel")
+        self.preview_title.pack(anchor="w")
         self.preview = ttk.Label(right)
         self.preview.pack(anchor="w")
+
+        # Histórico
+        self.history_list = tk.Listbox(history_box, width=34, exportselection=False,
+                                       activestyle="none")
+        self.history_list.pack(fill="both", expand=True)
+        self.history_list.bind("<Double-Button-1>", self.view_step)
+        ttk.Label(history_box, text="Duplo clique para rever um passo").pack(anchor="w", pady=(4, 0))
+        buttons = ttk.Frame(history_box)
+        buttons.pack(fill="x", pady=(8, 0))
+        self.undo_button = ttk.Button(buttons, text="Desfazer", command=self.undo)
+        self.undo_button.pack(side="left")
+        self.reset_button = ttk.Button(buttons, text="Reiniciar", command=self.reset)
+        self.reset_button.pack(side="left", padx=6)
+        self.refresh_history()
 
         self.refresh_menu()
 
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
+        n = len(self.history)
+        self.preview_title.configure(
+            text="Imagem original" if n == 0 else f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
         photo = to_photo(self.image, MAIN_SIZE)
         self.preview.configure(image=photo)
         self.preview.image = photo
 
-        self.available = available_processes(self.is_gray)
+        everything = available_processes(self.is_gray)
+
+        # Desabilita categorias sem processos para esta imagem (ex.: Decomposição em cinza)
+        for cat in CATEGORIES:
+            has = any(p.category == cat for p in everything)
+            self.category_buttons[cat].state(["!disabled"] if has else ["disabled"])
+            if not has and self.category_var.get() == cat:
+                self.category_var.set(ALL)
+
+        chosen = self.category_var.get()
+        self.available = (everything if chosen == ALL
+                          else [p for p in everything if p.category == chosen])
         self.listbox.delete(0, "end")
         for p in self.available:
             self.listbox.insert("end", p.name)
@@ -280,31 +352,83 @@ class App(tk.Tk):
         self.config(cursor="watch")
         self.update_idletasks()
         try:
-            self.result = self.process.apply(self.image, **values)
+            source = self.image
+            result = self.process.apply(source, **values)
         except Exception as e:
             messagebox.showerror("Erro ao aplicar", str(e))
             return
         finally:
             self.config(cursor="")
-        self.show_result(values)
+        step = Step(self.process, values, result, source,
+                    prev_working=self.working, prev_convert=self.convert_var.get())
+        self.show_result(step)
+
+    # --- Histórico ---------------------------------------------------
+
+    def refresh_history(self):
+        self.history_list.delete(0, "end")
+        for i, step in enumerate(self.history, 1):
+            text = f"{i}. {step.process.name}"
+            if step.values:
+                text += f"  ({describe_values(step.process, step.values)})"
+            self.history_list.insert("end", text)
+        state = ["!disabled"] if self.history else ["disabled"]
+        self.undo_button.state(state)
+        self.reset_button.state(state)
+
+    def commit(self, step: Step):
+        """Confirma o passo: o resultado vira a entrada do próximo processo."""
+        self.history.append(step)
+        self.working = step.result.image
+        self.convert_var.set(False)   # o resultado já é a nova base
+        self.show_menu()
+
+    def undo(self):
+        if not self.history:
+            return
+        step = self.history.pop()
+        self.working = step.prev_working
+        self.convert_var.set(step.prev_convert)
+        self.show_menu()
+
+    def reset(self):
+        if not self.history:
+            return
+        if not messagebox.askyesno("Reiniciar", "Descartar todo o histórico e voltar à imagem original?"):
+            return
+        self.history = []
+        self.working = self.original
+        self.convert_var.set(False)
+        self.show_menu()
+
+    def view_step(self, _event):
+        selection = self.history_list.curselection()
+        if selection:
+            self.show_result(self.history[selection[0]], committed=True)
 
     # --- Tela 3: resultado ------------------------------------------
 
-    def show_result(self, values):
+    def show_result(self, step: Step, committed: bool = False):
+        """`committed=True` é só visualização de um passo que já está no histórico."""
         self.clear()
-        result = self.result
-        bar = self.top_bar(self.show_menu, self.process.name)
+        self.result = step.result
+        result = step.result
+        title = step.process.name
+        if committed:
+            title += f" (passo {self.history.index(step) + 1})"
+        bar = self.top_bar(self.show_menu, title)
 
         save = ttk.Button(bar, text="Salvar resultado...", command=self.save)
         save.pack(side="right")
         if result.image is None:
             save.state(["disabled"])
 
-        if values:
-            labels = {p.name: p.label for p in self.process.params}
-            text = "   ".join(f"{labels[k]} = {round(v, 2) if isinstance(v, float) else v}"
-                              for k, v in values.items())
-            ttk.Label(bar, text=text).pack(side="left", padx=12)
+        if not committed and result.image is not None:
+            ttk.Button(bar, text="Usar como nova entrada",
+                       command=lambda: self.commit(step)).pack(side="right", padx=8)
+
+        if step.values:
+            ttk.Label(bar, text=describe_values(step.process, step.values)).pack(side="left", padx=12)
 
         content = ScrollFrame(self.container)
         content.pack(fill="both", expand=True)
@@ -313,8 +437,8 @@ class App(tk.Tk):
         # Original x filtrada
         main = ttk.Frame(inner)
         main.pack(anchor="w")
-        title = "Original (em cinza)" if self.convert_var.get() else "Original"
-        self.image_panel(main, title, self.image, MAIN_SIZE).pack(side="left", padx=10)
+        source_title = "Entrada (em cinza)" if step.prev_convert else "Entrada"
+        self.image_panel(main, source_title, step.source, MAIN_SIZE).pack(side="left", padx=10)
         if result.image is not None:
             self.image_panel(main, "Filtrada", result.image, MAIN_SIZE).pack(side="left", padx=10)
 
