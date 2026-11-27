@@ -11,6 +11,7 @@ confirma o passo no histórico e o resultado passa a ser a entrada do próximo p
 """
 import base64
 import os
+import sys
 import tkinter as tk
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +24,9 @@ from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.processes import available_processes
+
+APP_NAME = "PixelLab"
+ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
@@ -108,8 +112,12 @@ class ScrollFrame(ttk.Frame):
 
 class App(tk.Tk):
     def __init__(self):
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PixelLab.App")
         super().__init__()
-        self.title("Processamento de Imagens - Testes")
+        self.title(APP_NAME)
+        self.load_icon()
         self.geometry("1920x1080")   # tamanho de reserva (se não der para maximizar)
         self.maximize()
 
@@ -133,6 +141,14 @@ class App(tk.Tk):
         self.container = ttk.Frame(self, padding=12)
         self.container.pack(fill="both", expand=True)
         self.show_start()
+
+    def load_icon(self):
+        """Ícone da janela e da barra de tarefas (assets/icon.png). Sem o arquivo, usa o padrão."""
+        try:
+            self.icon = tk.PhotoImage(file=ICON_PATH)   # guarda a referência
+            self.iconphoto(True, self.icon)             # True = vale também para janelas filhas
+        except tk.TclError:
+            pass
 
     def maximize(self):
         """Janela maximizada: ocupa a tela toda, mas a barra de tarefas continua visível."""
