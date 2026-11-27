@@ -132,7 +132,10 @@ Todas as camadas assumem estas regras:
 | Fatiamento por intensidade | cinza e cor | faixa `[A, B]`, preservar fundo | Destaca os pixels em `[A, B]` com 255. Fora da faixa, mantém o valor original ou zera, conforme a opção. Imagens coloridas são convertidas para cinza antes. |
 | Filtro de média gaussiana | cinza e cor | sigma e tamanho do kernel (ímpar) | Calcula a média ponderada dos pixels vizinhos, com pesos dados por uma função gaussiana bidimensional (pixels mais próximos do centro pesam mais). Serve para reduzir ruído e para atenuar aliasing antes de reduzir o tamanho de uma imagem. Com sigma = 0, o valor é calculado a partir do tamanho do kernel. |
 | Filtros de mediana, mínimo e máximo | cinza e cor | tamanho do kernel (ímpar) | Aplica operações de vizinhança não lineares: o mediano remove ruídos estilo "sal e pimenta" preservando bordas; o mínimo (erosão) escurece a imagem e reduz regiões claras; o máximo (dilatação) clareia a imagem e expande regiões claras. |
-| Máscara de aguçamento | cinza e cor | tamanho do kernel (ímpar), peso e sigma | Realça bordas e detalhes subtraindo uma versão suavizada (gaussiana) da imagem original para isolar as altas frequências e somando-a de volta: g = f + k · (f - f_blur). Com k = 1, aplica o unsharp masking padrão; com k > 1, realiza high-boost filtering (reforço acentuado). |
+| Ruído gaussiano | cinza e cor | intensidade (desvio padrão `σ`), média `μ` | Soma a cada pixel um valor sorteado de uma normal `N(μ, σ²)` e satura em [0, 255]. Em cor, cada canal recebe ruído independente. Exibe a média e o desvio padrão do ruído efetivo (após a saturação). |
+| Ruído sal | cinza e cor | densidade | Uma fração `densidade` dos pixels vira branco (255). |
+| Ruído pimenta | cinza e cor | densidade | Uma fração `densidade` dos pixels vira preto (0). |
+| Ruído sal e pimenta | cinza e cor | densidade, proporção de sal | Uma fração `densidade` dos pixels é afetada; entre eles, a `proporção de sal` define quantos viram 255 e o restante vira 0. Em cor, o pixel inteiro vira branco ou preto. Exibe a quantidade de pixels de sal e de pimenta. |
 
 ---
 
@@ -271,8 +274,6 @@ Todas as telas têm **← Voltar**, e os valores dos parâmetros são lembrados 
 | Passa-baixa e passa-alta gaussiano | frequência de corte `D0` | domínio da frequência (FFT); útil mostrar o espectro e o filtro em `images` |
 | Passa-baixa e passa-alta Butterworth | `D0`, ordem `n` | idem |
 | Filtro adaptativo de mediana | tamanho máximo da janela | implementação própria (o OpenCV não tem) |
-| Ruído gaussiano aditivo | intensidade e distribuição (média, desvio) | somar em `float` e saturar em [0, 255] |
-| Ruídos sal, pimenta e sal e pimenta | distribuição (proporção) no caso sal e pimenta | tipo do ruído como `kind="choice"` |
 
 **Sugestão de módulos:** `ops/spatial.py` (filtros espaciais e Sobel/Laplaciano), `ops/frequency.py` (filtros no domínio da frequência), `ops/noise.py` (ruídos) e `ops/restoration.py` (mediana adaptativa).
 
