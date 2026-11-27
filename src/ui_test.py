@@ -110,7 +110,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Processamento de Imagens - Testes")
-        self.geometry("1150x780")
+        self.geometry("1920x1080")   # tamanho de reserva (se não der para maximizar)
+        self.maximize()
 
         bold = font.nametofont("TkDefaultFont").copy()
         bold.configure(weight="bold", size=bold.cget("size") + 1)
@@ -132,6 +133,16 @@ class App(tk.Tk):
         self.container = ttk.Frame(self, padding=12)
         self.container.pack(fill="both", expand=True)
         self.show_start()
+
+    def maximize(self):
+        """Janela maximizada: ocupa a tela toda, mas a barra de tarefas continua visível."""
+        try:
+            self.state("zoomed")                 # Windows e macOS
+        except tk.TclError:
+            try:
+                self.attributes("-zoomed", True)  # Linux (X11)
+            except tk.TclError:
+                pass                              # mantém o geometry()
 
     # Imagem efetivamente usada nos processos (convertida, se marcado)
     @property
