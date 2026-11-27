@@ -5,8 +5,11 @@ Cada função run_* adapta uma função de processamento ao formato
 ProcessResult. Para adicionar um processo, escreva o run_* e
 acrescente um Process na lista PROCESSES.
 """
+import numpy as np
+
 from ops import color
 from ops import intensity
+from ops import noise
 from ops import spatial
 from core.models import Param, Process, ProcessResult
 
@@ -51,6 +54,39 @@ def run_equalization(image):
 
 def run_slicing(image, a, b, keep_background):
     return ProcessResult(intensity.intensity_slicing(image, a, b, keep_background))
+
+# --- módulo "noise" ----------------------------------------------------------
+
+def run_gaussian_noise(image, sigma, mean):
+    noisy = noise.gaussian_noise(image, sigma, mean)
+    added = noisy.astype(np.float64) - image   # ruído efetivo, após a saturação
+    return ProcessResult(noisy, info={
+        "Média do ruído efetivo": round(float(added.mean()), 2),
+        "Desvio padrão do ruído efetivo": round(float(added.std()), 2),
+    })
+
+
+def _impulse_result(image, density, salt_ratio):
+    noisy, n_salt, n_pepper = noise.salt_and_pepper(image, density, salt_ratio)
+    total = image.shape[0] * image.shape[1]
+    info = {}
+    if salt_ratio > 0:
+        info["Pixels com sal"] = f"{n_salt} ({100 * n_salt / total:.2f}%)"
+    if salt_ratio < 1:
+        info["Pixels com pimenta"] = f"{n_pepper} ({100 * n_pepper / total:.2f}%)"
+    return ProcessResult(noisy, info=info)
+
+
+def run_salt(image, density):
+    return _impulse_result(image, density, salt_ratio=1.0)
+
+
+def run_pepper(image, density):
+    return _impulse_result(image, density, salt_ratio=0.0)
+
+
+def run_salt_and_pepper(image, density, salt_ratio):
+    return _impulse_result(image, density, salt_ratio)
 
 # --- módulo "spatial" --------------------------------------------------------
 
@@ -104,6 +140,21 @@ PROCESSES = [
     ]),
     Process("Mínimo", run_min, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    # --- Ruídos ---
+    Process("Ruído gaussiano", run_gaussian_noise, [
+        Param("sigma", "Intensidade (desvio padrão σ)", "float", default=20, min=0, max=100, step=1),
+        Param("mean", "Média μ", "float", default=0, min=-100, max=100, step=1),
+    ]),
+    Process("Ruído sal", run_salt, [
+        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
+    ]),
+    Process("Ruído pimenta", run_pepper, [
+        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
+    ]),
+    Process("Ruído sal e pimenta", run_salt_and_pepper, [
+        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
+        Param("salt_ratio", "Proporção de sal", "float", default=0.5, min=0, max=1, step=0.05),
     ]),
 ]
 
