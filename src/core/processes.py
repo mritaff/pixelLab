@@ -105,6 +105,18 @@ def run_max(image, ksize):
 def run_unsharp(image, weight, ksize, sigma):
     return ProcessResult(spatial.unsharp_mask(image, weight, ksize, sigma))
 
+def run_laplacian(image, ksize, weight):
+    enhanced, lap = spatial.laplacian_enhance(image, ksize | 1, weight)
+    return ProcessResult(enhanced, images={"Laplaciano ajustado": lap})
+
+def run_sobel(image, ksize):
+    magnitude, gx, gy, peak = spatial.sobel_gradient(image, ksize | 1)
+    return ProcessResult(
+        magnitude,
+        images={"Gx (horizontal)": gx, "Gy (vertical)": gy},
+        info={"Magnitude máxima (antes do ajuste)": round(peak, 2)},
+    )
+
 # --- Registro ----------------------------------------------------------
 
 def _in(category: str, *processes: Process) -> tuple[Process, ...]:
@@ -144,6 +156,9 @@ PROCESSES = [
 
     # --- Filtros Espaciais ---
     *_in("Filtros",
+    Process("Gradiente de Sobel", run_sobel, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=7, step=2),  # OpenCV só aceita 3, 5 e 7
+    ]),
     Process("Máscara de aguçamento", run_unsharp, [
         Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
         Param("weight", "Peso", "float", default=0.5, min=0.0, max=5.0, step=0.1), # Máximo 3 porque depois disso o contraste fica muito agressivo e gera halos visíveis e amplifica o ruído da imagem
@@ -161,6 +176,10 @@ PROCESSES = [
     ]),
     Process("Mínimo", run_min, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+    ]),
+    Process("Realce por Laplaciano", run_laplacian, [
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=31, step=2),
+        Param("weight", "Peso c", "float", default=1.0, min=0.0, max=3.0, step=0.1),
     ]),
     ),
 
