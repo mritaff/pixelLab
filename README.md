@@ -4,7 +4,7 @@ Software para aplicar processos de processamento digital de imagens a uma imagem
 
 Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB, CI, DSC).
 
-> **Status: em desenvolvimento.** Parte dos processos exigidos já está implementada, e a interface atual (`ui_test.py`) é uma **interface de testes**, não a versão final. Ela já permite **filtrar os processos por categoria** e **encadear processos** com histórico e desfazer. Veja a seção [O que falta](#o-que-falta).
+> **Status: em desenvolvimento.** Parte dos processos exigidos já está implementada, e a interface atual (`ui_test.py`) é uma **interface de testes**, não a versão final. Ela já permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados e **encadear processos** com histórico e desfazer. Veja a seção [O que falta](#o-que-falta).
 
 ---
 
@@ -52,7 +52,9 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
 ├── requirements.txt       # dependências Python
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
-    ├── ui_test.py         # interface Tkinter de testes (categorias, encadeamento, histórico)
+    ├── ui_test.py         # interface Tkinter de testes (categorias, prévia ao vivo, histórico)
+    ├── assets/
+    │   └── icon.png       # ícone da janela
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
     │   ├── models.py      # ProcessResult, Param, Process, CATEGORIES
     │   ├── processes.py   # adaptadores run_*, lista PROCESSES (agrupada por categoria)
@@ -61,7 +63,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
         ├── color.py       # detecção de cinza, conversão, decomposição RGB/HSV
         ├── intensity.py   # limiarização, log, gama, equalização, fatiamento
         ├── noise.py       # ruídos gaussiano e sal e pimenta
-        └── spatial.py     # filtros espaciais (gaussiano, mediana, mínimo, máximo, aguçamento)
+        └── spatial.py     # filtros espaciais (gaussiano, mediana, mínimo, máximo, aguçamento, Laplaciano, Sobel)
 ```
 
 ---
@@ -140,6 +142,8 @@ Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é o botão de 
 | Filtros | Média gaussiana | cinza e cor | tamanho do kernel (ímpar), sigma | Calcula a média ponderada dos pixels vizinhos, com pesos dados por uma função gaussiana bidimensional (pixels mais próximos do centro pesam mais). Serve para reduzir ruído e para atenuar aliasing antes de reduzir o tamanho de uma imagem. Com sigma = 0, o valor é calculado a partir do tamanho do kernel. |
 | Filtros | Mediana, Mínimo e Máximo | cinza e cor | tamanho do kernel (ímpar) | Aplica operações de vizinhança não lineares: o mediano remove ruídos estilo "sal e pimenta" preservando bordas; o mínimo (erosão) escurece a imagem e reduz regiões claras; o máximo (dilatação) clareia a imagem e expande regiões claras. |
 | Filtros | Máscara de aguçamento | cinza e cor | tamanho do kernel (ímpar), peso `w`, sigma | Realça detalhes somando à imagem a diferença entre ela e uma versão suavizada pela gaussiana: `g = f + w · (f − suavizada)`. Pesos altos geram halos e amplificam o ruído. |
+| Filtros | Realce por Laplaciano | cinza e cor | tamanho do kernel (ímpar, 3 a 31), peso `c` | `g = f − c · ∇²f` (sinal negativo porque o centro do kernel é negativo). O kernel tem todos os coeficientes 1 e o centro `1 − n²`; em 3×3 é o kernel de 8 vizinhos do Gonzalez. O Laplaciano é multiplicado por `8 / (n² − 1)` para que todas as janelas tenham a escala do 3×3 (com 3×3 e `c = 1`, é exatamente a fórmula do livro). Exibe também o **Laplaciano ajustado** (reescalado para [0, 255], com zero em cinza médio). Em cor, cada canal é realçado separadamente. |
+| Filtros | Gradiente de Sobel | cinza e cor | tamanho do kernel (3, 5 ou 7) | Calcula as derivadas `Gx` e `Gy` com os kernels de Sobel e a magnitude `M = √(Gx² + Gy²)`, que destaca as bordas. A saída principal é a magnitude reescalada para [0, 255]; `Gx` e `Gy` são exibidas como imagens acessórias (zero em cinza médio, positivo claro, negativo escuro), e a magnitude máxima real aparece nas informações. Imagens coloridas são convertidas para cinza antes, então o resultado é sempre em cinza. O limite de 3 a 7 é do `cv2.Sobel`. |
 | Ruído | Ruído gaussiano | cinza e cor | intensidade (desvio padrão `σ`), média `μ` | Soma a cada pixel um valor sorteado de uma normal `N(μ, σ²)` e satura em [0, 255]. Em cor, cada canal recebe ruído independente. Exibe a média e o desvio padrão do ruído efetivo (após a saturação). |
 | Ruído | Ruído sal | cinza e cor | densidade | Uma fração `densidade` dos pixels vira branco (255). |
 | Ruído | Ruído pimenta | cinza e cor | densidade | Uma fração `densidade` dos pixels vira preto (0). |
@@ -287,7 +291,7 @@ Um processo que só gera imagens acessórias (como a decomposição RGB) devolve
 - [ ] O `Process` está dentro do bloco `_in(...)` da categoria correta (senão aparece só em **Todos**).
 - [ ] `gray` e `color` refletem quando o processo faz sentido (a especificação exige desabilitar processos irrelevantes para cada tipo de imagem).
 - [ ] Saídas extras exigidas pela especificação vão para `images`, `histograms` ou `info` do `ProcessResult` (por exemplo, o Laplaciano ajustado no realce por Laplaciano).
-- [ ] **Filtros espaciais têm o parâmetro de tamanho da janela** (exigência da especificação para *todos* eles): `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares (os filtros atuais usam `min=1`).
+- [ ] **Filtros espaciais têm o parâmetro de tamanho da janela** (exigência da especificação para *todos* eles): `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares. Respeite os limites da função usada (o `cv2.Sobel`, por exemplo, só aceita 3, 5 e 7). Para garantir valor ímpar também em chamadas fora da interface, o `run_*` pode passar `ksize | 1` (como fazem `run_laplacian` e `run_sobel`).
 - [ ] Parâmetros não numéricos usam `kind="bool"` ou `kind="choice"` (com `choices`).
 - [ ] Se o processo for adicionado, atualize a tabela de [Processos implementados](#processos-implementados) e remova-o de [O que falta](#o-que-falta).
 
@@ -299,62 +303,62 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 ## Interface de testes
 
-`ui_test.py` é uma interface Tkinter **voltada a testes**, feita para validar os processos durante o desenvolvimento. Ela cobre o fluxo completo:
+`ui_test.py` é uma interface Tkinter **voltada a testes**, feita para validar os processos durante o desenvolvimento. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
 
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
-2. **Processos:**
+2. **Processos** (tela principal):
    - **botões de categoria fixos no topo** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Ruído**) que filtram a lista de processos;
-   - mostra o tamanho da imagem de entrada atual e se ela é em cinza;
-   - tem um checkbox para converter a entrada para cinza e liberar os processos exclusivos;
-   - lista os processos disponíveis e monta os controles de cada parâmetro a partir de `Param` (slider, checkbox ou lista);
-   - tem o botão **Aplicar**;
-   - mostra a prévia da entrada atual, com o título "Imagem original" ou "Entrada atual (após N passos)";
-   - mostra o painel **Histórico**, à direita (veja abaixo).
-3. **Resultado:**
-   - mostra "Entrada" e "Filtrada" lado a lado;
-   - abaixo, mostra as imagens acessórias, os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
-   - permite salvar o resultado em PNG;
-   - tem o botão **Usar como nova entrada**, que confirma o passo (veja abaixo).
+   - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
+   - no centro, a caixa de **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), o botão **Aplicar** e, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
+   - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
+   - à direita, o painel **Histórico** (veja abaixo).
+3. **Passo:** revisão de um passo do histórico (duplo clique na lista). Mostra "Entrada" e "Filtrada" lado a lado, os parâmetros usados, as saídas acessórias e o botão **Salvar resultado...**.
 
-Todas as telas têm **← Voltar**, e os valores dos parâmetros são lembrados ao voltar. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
+Todas as telas têm **← Voltar**, e os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
+
+### Prévia ao vivo
+
+- Ao selecionar um processo, a prévia é calculada com os parâmetros atuais.
+- Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não travar ao arrastar os sliders.
+- O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia.
+- Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece em vermelho ao lado do **Aplicar**.
+- A caixa de parâmetros tem altura fixa, calculada para o processo com mais parâmetros, para que o botão e as imagens não mudem de posição ao trocar de processo.
 
 ### Categorias
 
 - Os botões vêm de `CATEGORIES` e o filtro usa `Process.category`. A interface não conhece nenhum processo em particular.
 - Categorias sem nenhum processo válido para a imagem atual ficam **desabilitadas** (por exemplo, **Decomposição** com imagem em cinza). Se a categoria selecionada ficar sem processos, a seleção volta para **Todos**.
-- A categoria escolhida é lembrada ao voltar da tela de resultado.
 - Ao trocar de categoria, se o processo selecionado não pertencer a ela, a seleção é limpa.
 
 ### Encadeamento e histórico
 
 Os processos podem ser aplicados em sequência, usando o resultado de um como entrada do próximo:
 
-1. Escolha um processo e clique em **Aplicar**. O resultado aparece, mas **ainda não faz parte do histórico**.
-2. Se quiser seguir com ele, clique em **Usar como nova entrada**. O passo vai para o histórico e o resultado vira a entrada do próximo processo. Se clicar em **← Voltar**, o resultado é descartado e a entrada continua a mesma.
-3. Repita com outro processo.
+1. Escolha um processo e ajuste os parâmetros, acompanhando a prévia.
+2. Clique em **Aplicar**. O resultado da prévia entra no histórico e passa a ser a **entrada atual**.
+3. Escolha o próximo processo, que será aplicado sobre essa nova entrada.
 
 No painel **Histórico**:
 
 - cada linha mostra o número do passo, o processo e os parâmetros usados;
-- **duplo clique** numa linha abre o resultado daquele passo (somente visualização, sem o botão de usar como entrada);
+- **duplo clique** numa linha abre a tela de revisão daquele passo;
 - **Desfazer** remove o último passo e restaura a entrada anterior, incluindo o estado do checkbox de conversão para cinza;
 - **Reiniciar** descarta todo o histórico e volta à imagem original (pede confirmação).
 
 Detalhes de comportamento:
 
-- Processos que só geram imagens acessórias (decomposição RGB/HSV) não mostram **Usar como nova entrada**.
-- A lista de processos acompanha a entrada atual. Depois de uma limiarização, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
+- Processos que só geram imagens acessórias (decomposição RGB/HSV) não têm prévia de saída e deixam o **Aplicar** desabilitado. As imagens acessórias aparecem embaixo e podem ser salvas, mas não entram no histórico.
+- A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
 - Ao confirmar um passo, o checkbox de conversão para cinza é desmarcado, pois o resultado já é a nova base.
-- **Salvar resultado** salva o resultado exibido na tela, seja de um passo novo ou de um passo do histórico.
 
-Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual e `App.original` a imagem carregada do disco.
+Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma.
 
 **Limitações conhecidas:**
 
 - Não há **refazer**, e o desfazer só remove o último passo.
 - O histórico vive só na sessão e não pode ser salvo nem reaplicado em outra imagem.
 - Cada passo guarda suas imagens em memória, então imagens grandes com muitos passos consomem bastante RAM.
-- O layout segue o esboço da especificação só de forma aproximada (telas separadas em vez de uma tela única com todos os painéis).
+- A prévia roda na thread da interface: um processo lento trava a janela enquanto calcula.
 
 ---
 
@@ -364,24 +368,22 @@ Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâ
 
 | Processo | Parâmetros exigidos | Observações |
 |---|---|---|
-| Realce por Laplaciano | janela | mostrar **a imagem realçada e o Laplaciano ajustado** (reescalado para [0, 255]) |
-| Gradiente de Sobel | janela | mostrar o gradiente (magnitude); Gx e Gy podem ir em `images` |
 | Passa-baixa e passa-alta gaussiano | frequência de corte `D0` | domínio da frequência (FFT); útil mostrar o espectro e o filtro em `images` |
 | Passa-baixa e passa-alta Butterworth | `D0`, ordem `n` | idem |
 | Filtro adaptativo de mediana | tamanho máximo da janela | implementação própria (o OpenCV não tem) |
 
-**Sugestão de módulos:** `ops/spatial.py` (já existe; acrescente Sobel e Laplaciano), `ops/frequency.py` (filtros no domínio da frequência) e `ops/restoration.py` (mediana adaptativa). `ops/noise.py` já existe.
+**Sugestão de módulos:** `ops/frequency.py` (filtros no domínio da frequência) e `ops/restoration.py` (mediana adaptativa). Os filtros no domínio do espaço já estão todos em `ops/spatial.py`.
 
-**Categorias:** Laplaciano, Sobel e a mediana adaptativa cabem em **Filtros**. Para os filtros no domínio da frequência, considere criar uma categoria própria (por exemplo, `Frequência`), seguindo o passo [Nova categoria](#nova-categoria).
+**Categorias:** a mediana adaptativa cabe em **Filtros**. Para os filtros no domínio da frequência, considere criar uma categoria própria (por exemplo, `Frequência`), seguindo o passo [Nova categoria](#nova-categoria).
 
-**Imagens coloridas:** para filtros e ruídos, aplique em cada canal (muitas funções do OpenCV já fazem isso). Se um processo não fizer sentido em cor, marque `color=False`.
+**Imagens coloridas:** para filtros, aplique em cada canal (muitas funções do OpenCV já fazem isso) ou, se o processo for definido sobre a intensidade (como o Sobel), converta para cinza dentro da função. Se um processo não fizer sentido em cor, marque `color=False`.
 
 ### Requisitos gerais pendentes
 
-- [x] **Encadeamento (serialização) de processos:** implementado na interface de testes, com histórico, "usar como nova entrada", desfazer e reiniciar (veja [Encadeamento e histórico](#encadeamento-e-histórico)). Ao construir a interface final, mantenha essas funções. Uma extensão possível é exportar o histórico como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
+- [x] **Encadeamento (serialização) de processos:** implementado na interface de testes, com prévia ao vivo, histórico, desfazer e reiniciar (veja [Encadeamento e histórico](#encadeamento-e-histórico)). Ao construir a interface final, mantenha essas funções. Uma extensão possível é exportar o histórico como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
 - [ ] **Interface final:** substituir ou evoluir `ui_test.py` para uma interface única e intuitiva, próxima do esboço da especificação, com imagem de entrada, imagem de saída, seleção de processos, parâmetros e dados acessórios visíveis ao mesmo tempo.
 - [ ] **Ambiente de execução:** a especificação exige que o software seja de fácil execução e que o grupo forneça o ambiente. Já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
-- [ ] **Desempenho:** o tempo de execução entra na avaliação. Prefira operações vetorizadas (NumPy/OpenCV) a laços em Python, principalmente na mediana adaptativa.
+- [ ] **Desempenho:** o tempo de execução entra na avaliação. Prefira operações vetorizadas (NumPy/OpenCV) a laços em Python, principalmente na mediana adaptativa. A prévia ao vivo recalcula o processo a cada ajuste de parâmetro, então um processo lento deixa a interface travando ao arrastar os sliders.
 
 ### Código legado
 
