@@ -26,7 +26,7 @@ import numpy as np
 from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
-from core.processes import available_processes
+from core.processes import PROCESSES, available_processes
 
 APP_NAME = "PixelLab"
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
@@ -283,9 +283,12 @@ class App(tk.Tk):
         self.listbox.pack(fill="y", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
 
-        # Parâmetros, botão aplicar e prévia
-        self.params_frame = ttk.LabelFrame(right, text="Parâmetros", padding=10)
+        # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
+        # então o que fica embaixo (botão Aplicar e imagens) nunca muda de posição.
+        self.params_frame = ttk.LabelFrame(right, text="Parâmetros", padding=10,
+                                           height=self.params_box_height())
         self.params_frame.pack(fill="x")
+        self.params_frame.pack_propagate(False)
         actions = ttk.Frame(right)
         actions.pack(fill="x", pady=8)
         self.apply_button = ttk.Button(actions, text="Aplicar", command=self.apply)
@@ -296,7 +299,7 @@ class App(tk.Tk):
         view = ScrollFrame(right)
         view.pack(fill="both", expand=True)
         main = ttk.Frame(view.inner)
-        main.pack(anchor="w")
+        main.pack(anchor="nw")
 
         self.input_panel = ttk.Frame(main, padding=6)           # entrada atual
         self.input_panel.grid(row=0, column=0, sticky="n")
@@ -315,7 +318,7 @@ class App(tk.Tk):
 
         # Imagens acessórias, histogramas e métricas ficam embaixo
         self.extras = ttk.Frame(view.inner)
-        self.extras.pack(anchor="w", fill="x")
+        self.extras.pack(anchor="nw", fill="x")
 
         # Histórico
         self.history_list = tk.Listbox(history_box, width=34, exportselection=False,
@@ -332,6 +335,14 @@ class App(tk.Tk):
         self.refresh_history()
 
         self.refresh_menu()
+
+    def params_box_height(self) -> int:
+        """Altura da caixa de parâmetros: cabe o maior número de parâmetros de qualquer processo."""
+        most = max((len(p.params) for p in PROCESSES), default=1) or 1
+        probe = tk.Scale(self.container, orient="horizontal", length=320)   # a linha mais alta
+        row = probe.winfo_reqheight() + 6                                    # + pady das linhas
+        probe.destroy()
+        return most * row + 20 + 24   # linhas + padding interno + título do LabelFrame
 
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
