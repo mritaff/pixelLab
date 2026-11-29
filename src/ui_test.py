@@ -3,11 +3,14 @@ Interface de testes em Tkinter.
 
 Telas:
   1. Início      -> abrir imagem
-  2. Processos   -> info da imagem, conversão para cinza, lista de processos e parâmetros
-  3. Resultado   -> entrada x filtrada, imagens acessórias, histogramas, métricas
+  2. Processos   -> info da imagem, conversão para cinza, lista de processos, parâmetros
+                    e PRÉVIA ao vivo (atualiza enquanto os parâmetros são ajustados)
+  3. Passo       -> revisão de um passo do histórico (duplo clique no histórico)
 
-Os processos podem ser encadeados: na tela de resultado, "Usar como nova entrada"
-confirma o passo no histórico e o resultado passa a ser a entrada do próximo processo.
+"Aplicar" coloca o resultado da prévia na pilha de processos (histórico) e ele passa a
+ser a entrada do próximo processo. Processos sem imagem de saída (decomposições) mostram
+as imagens acessórias embaixo da imagem de entrada e permitem salvá-las, mas não entram
+na pilha.
 """
 import base64
 import os
@@ -23,14 +26,15 @@ import numpy as np
 from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
-from core.processes import available_processes
+from core.processes import PROCESSES, available_processes
 
 APP_NAME = "PixelLab"
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
-ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias e da prévia
+ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
+PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
 
 
 # --- Utilitários de exibição ------------------------------------------
@@ -97,13 +101,26 @@ class ScrollFrame(ttk.Frame):
         canvas.pack(side="left", fill="both", expand=True)
         bar.pack(side="right", fill="y")
 
-        # Roda do mouse (Windows/macOS usam <MouseWheel>, Linux usa Button-4/5)
-        def scroll(step):
-            canvas.yview_scroll(step, "units")
+        # Roda do mouse (Windows/macOS usam <MouseWheel>, Linux usa Button-4/5).
+        # Só rola quando o ponteiro está sobre este frame (não atrapalha listas e sliders).
+        def inside(event):
+            try:
+                widget = self.winfo_containing(event.x_root, event.y_root)
+            except (KeyError, tk.TclError):
+                return False
+            while widget is not None:
+                if widget is self:
+                    return True
+                widget = widget.master
+            return False
 
-        canvas.bind_all("<MouseWheel>", lambda e: scroll(-1 if e.delta > 0 else 1))
-        canvas.bind_all("<Button-4>", lambda e: scroll(-1))
-        canvas.bind_all("<Button-5>", lambda e: scroll(1))
+        def scroll(event, step):
+            if inside(event):
+                canvas.yview_scroll(step, "units")
+
+        canvas.bind_all("<MouseWheel>", lambda e: scroll(e, -1 if e.delta > 0 else 1))
+        canvas.bind_all("<Button-4>", lambda e: scroll(e, -1))
+        canvas.bind_all("<Button-5>", lambda e: scroll(e, 1))
         self.bind("<Destroy>", lambda e: [canvas.unbind_all(s) for s in
                                           ("<MouseWheel>", "<Button-4>", "<Button-5>")])
 
@@ -136,7 +153,9 @@ class App(tk.Tk):
         self.category_buttons = {}                 # categoria -> botão
         self.param_vars = {}                       # nome -> (Param, variável Tk)
         self.last_values = {}                      # nome do processo -> últimos valores usados
-        self.result = None
+        self.preview_job = None                    # id do after() pendente da prévia
+        self.preview_key = None                    # (processo, valores) da prévia em cache
+        self.preview_result = None                 # resultado em cache (é o que o Aplicar confirma)
 
         self.container = ttk.Frame(self, padding=12)
         self.container.pack(fill="both", expand=True)
@@ -170,6 +189,9 @@ class App(tk.Tk):
         return self.image.ndim == 2
 
     def clear(self):
+        if self.preview_job is not None:
+            self.after_cancel(self.preview_job)
+            self.preview_job = None
         for widget in self.container.winfo_children():
             widget.destroy()
 
@@ -261,15 +283,42 @@ class App(tk.Tk):
         self.listbox.pack(fill="y", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
 
-        # Parâmetros, botão aplicar e prévia
-        self.params_frame = ttk.LabelFrame(right, text="Parâmetros", padding=10)
+        # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
+        # então o que fica embaixo (botão Aplicar e imagens) nunca muda de posição.
+        self.params_frame = ttk.LabelFrame(right, text="Parâmetros", padding=10,
+                                           height=self.params_box_height())
         self.params_frame.pack(fill="x")
-        self.apply_button = ttk.Button(right, text="Aplicar", command=self.apply)
-        self.apply_button.pack(anchor="w", pady=10)
-        self.preview_title = ttk.Label(right, style="Title.TLabel")
-        self.preview_title.pack(anchor="w")
-        self.preview = ttk.Label(right)
-        self.preview.pack(anchor="w")
+        self.params_frame.pack_propagate(False)
+        actions = ttk.Frame(right)
+        actions.pack(fill="x", pady=8)
+        self.apply_button = ttk.Button(actions, text="Aplicar", command=self.apply)
+        self.apply_button.pack(side="left")
+        self.status = ttk.Label(actions, foreground="#b00020")   # erros da prévia
+        self.status.pack(side="left", padx=10)
+
+        view = ScrollFrame(right)
+        view.pack(fill="both", expand=True)
+        main = ttk.Frame(view.inner)
+        main.pack(anchor="nw")
+
+        self.input_panel = ttk.Frame(main, padding=6)           # entrada atual
+        self.input_panel.grid(row=0, column=0, sticky="n")
+        self.preview_title = ttk.Label(self.input_panel, style="Title.TLabel")
+        self.preview_title.pack()
+        self.preview = ttk.Label(self.input_panel)
+        self.preview.pack()
+
+        self.out_panel = ttk.Frame(main, padding=6)              # prévia do resultado
+        self.out_panel.grid(row=0, column=1, sticky="n", padx=10)
+        ttk.Label(self.out_panel, text="Prévia", style="Title.TLabel").pack()
+        self.out_label = ttk.Label(self.out_panel)
+        self.out_label.pack()
+        ttk.Button(self.out_panel, text="Salvar prévia...",
+                   command=self.save_preview).pack(pady=(4, 0))
+
+        # Imagens acessórias, histogramas e métricas ficam embaixo
+        self.extras = ttk.Frame(view.inner)
+        self.extras.pack(anchor="nw", fill="x")
 
         # Histórico
         self.history_list = tk.Listbox(history_box, width=34, exportselection=False,
@@ -287,8 +336,17 @@ class App(tk.Tk):
 
         self.refresh_menu()
 
+    def params_box_height(self) -> int:
+        """Altura da caixa de parâmetros: cabe o maior número de parâmetros de qualquer processo."""
+        most = max((len(p.params) for p in PROCESSES), default=1) or 1
+        probe = tk.Scale(self.container, orient="horizontal", length=320)   # a linha mais alta
+        row = probe.winfo_reqheight() + 6                                    # + pady das linhas
+        probe.destroy()
+        return most * row + 20 + 24   # linhas + padding interno + título do LabelFrame
+
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
+        self.preview_key = None   # a entrada mudou: a prévia em cache não vale mais
         n = len(self.history)
         self.preview_title.configure(
             text="Imagem original" if n == 0 else f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
@@ -333,12 +391,12 @@ class App(tk.Tk):
 
         if self.process is None:
             ttk.Label(self.params_frame, text="Selecione um processo na lista.").pack(anchor="w")
-            self.apply_button.state(["disabled"])
+            self.update_preview()
             return
-        self.apply_button.state(["!disabled"])
 
         if not self.process.params:
             ttk.Label(self.params_frame, text="Este processo não tem parâmetros.").pack(anchor="w")
+            self.update_preview()
             return
 
         saved = self.last_values.get(self.process.name, {})
@@ -363,7 +421,10 @@ class App(tk.Tk):
             else:
                 raise ValueError(f"Tipo de parâmetro desconhecido: {p.kind}")
 
+            var.trace_add("write", self.schedule_preview)   # ajuste -> prévia
             self.param_vars[p.name] = (p, var)
+
+        self.update_preview()
 
     def get_values(self) -> dict:
         values = {}
@@ -372,23 +433,67 @@ class App(tk.Tk):
             values[name] = int(round(value)) if p.kind == "int" else value
         return values
 
-    def apply(self):
-        values = self.get_values()
-        self.last_values[self.process.name] = values
+    # --- Prévia ------------------------------------------------------
 
-        self.config(cursor="watch")
-        self.update_idletasks()
-        try:
-            source = self.image
-            result = self.process.apply(source, **values)
-        except Exception as e:
-            messagebox.showerror("Erro ao aplicar", str(e))
+    def schedule_preview(self, *_):
+        """Recalcula a prévia um instante depois do último ajuste (evita travar ao arrastar)."""
+        if self.preview_job is not None:
+            self.after_cancel(self.preview_job)
+        self.preview_job = self.after(PREVIEW_DELAY, self.update_preview)
+
+    def update_preview(self):
+        if self.preview_job is not None:
+            self.after_cancel(self.preview_job)
+            self.preview_job = None
+
+        result, error = None, ""
+        if self.process is not None:
+            values = self.get_values()
+            self.last_values[self.process.name] = values
+            key = (self.process.name, tuple(values.items()))
+            if key == self.preview_key:                  # nada mudou: reaproveita
+                result = self.preview_result
+            else:
+                try:
+                    result = self.process.apply(self.image, **values)
+                    self.preview_key, self.preview_result = key, result
+                except Exception as e:
+                    self.preview_key = self.preview_result = None
+                    error = f"Não foi possível gerar a prévia: {e}"
+        else:
+            self.preview_key = self.preview_result = None
+        self.show_preview(result, error)
+
+    def show_preview(self, result: ProcessResult | None, error: str):
+        self.status.configure(text=error)
+        for widget in self.extras.winfo_children():
+            widget.destroy()
+
+        has_image = result is not None and result.image is not None
+        if has_image:
+            photo = to_photo(result.image, MAIN_SIZE)
+            self.out_label.configure(image=photo)
+            self.out_label.image = photo
+            self.out_panel.grid()
+        else:
+            self.out_panel.grid_remove()
+        # Decomposições não têm imagem de saída: nada para empilhar
+        self.apply_button.state(["!disabled"] if has_image else ["disabled"])
+
+        if result is not None:
+            self.render_outputs(self.extras, result, self.process.name.replace(" ", "_"))
+
+    def apply(self):
+        """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
+        if self.process is None:
             return
-        finally:
-            self.config(cursor="")
-        step = Step(self.process, values, result, source,
+        self.update_preview()   # garante prévia em dia (reaproveita o cache se não mudou)
+        result = self.preview_result
+        if result is None or result.image is None:
+            return
+        step = Step(self.process, self.get_values(), result, self.image,
                     prev_working=self.working, prev_convert=self.convert_var.get())
-        self.show_result(step)
+        self.commit(step)
 
     # --- Histórico ---------------------------------------------------
 
@@ -431,28 +536,22 @@ class App(tk.Tk):
     def view_step(self, _event):
         selection = self.history_list.curselection()
         if selection:
-            self.show_result(self.history[selection[0]], committed=True)
+            self.show_result(self.history[selection[0]])
 
-    # --- Tela 3: resultado ------------------------------------------
+    # --- Tela 3: revisão de um passo --------------------------------
 
-    def show_result(self, step: Step, committed: bool = False):
-        """`committed=True` é só visualização de um passo que já está no histórico."""
+    def show_result(self, step: Step):
+        """Visualização de um passo que já está no histórico."""
         self.clear()
-        self.result = step.result
         result = step.result
-        title = step.process.name
-        if committed:
-            title += f" (passo {self.history.index(step) + 1})"
+        title = f"{step.process.name} (passo {self.history.index(step) + 1})"
         bar = self.top_bar(self.show_menu, title)
 
-        save = ttk.Button(bar, text="Salvar resultado...", command=self.save)
+        save = ttk.Button(bar, text="Salvar resultado...",
+                          command=lambda: self.save_as(result.image, "resultado"))
         save.pack(side="right")
         if result.image is None:
             save.state(["disabled"])
-
-        if not committed and result.image is not None:
-            ttk.Button(bar, text="Usar como nova entrada",
-                       command=lambda: self.commit(step)).pack(side="right", padx=8)
 
         if step.values:
             ttk.Label(bar, text=describe_values(step.process, step.values)).pack(side="left", padx=12)
@@ -461,7 +560,7 @@ class App(tk.Tk):
         content.pack(fill="both", expand=True)
         inner = content.inner
 
-        # Original x filtrada
+        # Entrada x resultado
         main = ttk.Frame(inner)
         main.pack(anchor="w")
         source_title = "Entrada (em cinza)" if step.prev_convert else "Entrada"
@@ -469,18 +568,29 @@ class App(tk.Tk):
         if result.image is not None:
             self.image_panel(main, "Filtrada", result.image, MAIN_SIZE).pack(side="left", padx=10)
 
-        # Imagens acessórias
+        self.render_outputs(inner, result, step.process.name.replace(" ", "_"))
+
+    def render_outputs(self, parent, result: ProcessResult, prefix: str):
+        """Imagens acessórias (com botões de salvar), histogramas e métricas."""
         if result.images:
-            self.section(inner, "Imagens acessórias")
-            row = ttk.Frame(inner)
+            ttk.Separator(parent).pack(fill="x", pady=(16, 6))
+            head = ttk.Frame(parent)
+            head.pack(fill="x", padx=10)
+            ttk.Label(head, text="Imagens acessórias", style="Title.TLabel").pack(side="left")
+            ttk.Button(head, text="Salvar todas...",
+                       command=lambda: self.save_all(result.images, prefix)).pack(side="left", padx=12)
+            row = ttk.Frame(parent)
             row.pack(anchor="w")
             for name, img in result.images.items():
-                self.image_panel(row, name, img, ACCESSORY_SIZE).pack(side="left", padx=10)
+                panel = self.image_panel(row, name, img, ACCESSORY_SIZE)
+                panel.pack(side="left", padx=10)
+                ttk.Button(panel, text="Salvar...",
+                           command=lambda n=name, i=img: self.save_as(i, f"{prefix}_{n}")
+                           ).pack(pady=(4, 0))
 
-        # Histogramas
         if result.histograms:
-            self.section(inner, "Histogramas")
-            row = ttk.Frame(inner)
+            self.section(parent, "Histogramas")
+            row = ttk.Frame(parent)
             row.pack(anchor="w")
             for name, hist in result.histograms.items():
                 frame = ttk.Frame(row, padding=6)
@@ -488,25 +598,43 @@ class App(tk.Tk):
                 ttk.Label(frame, text=name, style="Title.TLabel").pack()
                 histogram_canvas(frame, hist).pack()
 
-        # Métricas
         if result.info:
-            self.section(inner, "Informações")
+            self.section(parent, "Informações")
             for name, value in result.info.items():
-                ttk.Label(inner, text=f"{name}: {value}").pack(anchor="w", padx=16)
+                ttk.Label(parent, text=f"{name}: {value}").pack(anchor="w", padx=16)
 
     def section(self, parent, title):
         ttk.Separator(parent).pack(fill="x", pady=(16, 6))
         ttk.Label(parent, text=title, style="Title.TLabel").pack(anchor="w", padx=10)
 
-    def save(self):
-        base = os.path.splitext(os.path.basename(self.path))[0]
+    # --- Salvar -------------------------------------------------------
+
+    def base_name(self) -> str:
+        return os.path.splitext(os.path.basename(self.path))[0]
+
+    def save_preview(self):
+        if self.preview_result is not None and self.preview_result.image is not None:
+            self.save_as(self.preview_result.image, self.process.name.replace(" ", "_"))
+
+    def save_as(self, image: np.ndarray, name: str):
         path = filedialog.asksaveasfilename(defaultextension=".png",
                                             filetypes=[("Imagens PNG", "*.png")],
-                                            initialfile=f"{base}_resultado.png")
+                                            initialfile=f"{self.base_name()}_{name}.png")
         if not path:
             return
         try:
-            save_image(path, self.result.image)
+            save_image(path, image)
             messagebox.showinfo("Salvo", f"Imagem salva em:\n{path}")
+        except ValueError as e:
+            messagebox.showerror("Erro", str(e))
+
+    def save_all(self, images: dict[str, np.ndarray], prefix: str):
+        folder = filedialog.askdirectory(title="Pasta de destino")
+        if not folder:
+            return
+        try:
+            for name, image in images.items():
+                save_image(os.path.join(folder, f"{self.base_name()}_{prefix}_{name}.png"), image)
+            messagebox.showinfo("Salvo", f"{len(images)} imagens salvas em:\n{folder}")
         except ValueError as e:
             messagebox.showerror("Erro", str(e))
