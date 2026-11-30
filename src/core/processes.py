@@ -8,8 +8,10 @@ acrescente um Process na lista PROCESSES.
 import numpy as np
 
 from ops import color
+from ops import frequency
 from ops import intensity
 from ops import noise
+from ops import restoration
 from ops import spatial
 from core.models import Param, Process, ProcessResult
 
@@ -117,6 +119,53 @@ def run_sobel(image, ksize):
         info={"Magnitude máxima (antes do ajuste)": round(peak, 2)},
     )
 
+# --- módulo "restoration" ----------------------------------------------------
+
+def run_adaptive_median(image, max_ksize):
+    filtered, changed = restoration.adaptive_median(image, max_ksize | 1)
+    return ProcessResult(filtered, info={
+        "Valores alterados": f"{changed} ({100 * changed / image.size:.2f}%)",
+    })
+
+# --- módulo "frequency" ------------------------------------------------------
+
+def _frequency_result(image, transfer, highpass):
+    filtered, magnitude = frequency.apply_transfer(image, transfer)
+    images = {
+        "Espectro da entrada": frequency.spectrum_display(magnitude, image.shape),
+        "Filtro H": frequency.transfer_display(transfer, image.shape),
+        "Espectro filtrado": frequency.spectrum_display(magnitude * transfer, image.shape),
+    }
+    if highpass:   # a saída principal satura os valores negativos em 0
+        images["Resultado ajustado"] = frequency.signed_display(filtered)
+    return ProcessResult(frequency.to_uint8(filtered), images=images)
+
+
+def _run_gaussian_frequency(image, d0, highpass):
+    transfer = frequency.gaussian_transfer(frequency.distance_grid(image.shape), d0, highpass)
+    return _frequency_result(image, transfer, highpass)
+
+
+def _run_butterworth(image, d0, order, highpass):
+    transfer = frequency.butterworth_transfer(frequency.distance_grid(image.shape), d0, order, highpass)
+    return _frequency_result(image, transfer, highpass)
+
+
+def run_gaussian_lowpass(image, d0):
+    return _run_gaussian_frequency(image, d0, highpass=False)
+
+
+def run_gaussian_highpass(image, d0):
+    return _run_gaussian_frequency(image, d0, highpass=True)
+
+
+def run_butterworth_lowpass(image, d0, order):
+    return _run_butterworth(image, d0, order, highpass=False)
+
+
+def run_butterworth_highpass(image, d0, order):
+    return _run_butterworth(image, d0, order, highpass=True)
+
 # --- Registro ----------------------------------------------------------
 
 def _in(category: str, *processes: Process) -> tuple[Process, ...]:
@@ -174,12 +223,33 @@ PROCESSES = [
     Process("Mediana", run_median, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
+    Process("Mediana adaptativa", run_adaptive_median, [
+        Param("max_ksize", "Janela máxima", "int", default=7, min=3, max=31, step=2),
+    ]),
     Process("Mínimo", run_min, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
     ]),
     Process("Realce por Laplaciano", run_laplacian, [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=31, step=2),
         Param("weight", "Peso c", "float", default=1.0, min=0.0, max=3.0, step=0.1),
+    ]),
+    ),
+
+    # --- Filtros no Domínio da Frequência ---
+    *_in("Frequência",
+    Process("Passa-alta Butterworth", run_butterworth_highpass, [
+        Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
+        Param("order", "Ordem n", "int", default=2, min=1, max=10, step=1),
+    ]),
+    Process("Passa-alta gaussiano", run_gaussian_highpass, [
+        Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
+    ]),
+    Process("Passa-baixa Butterworth", run_butterworth_lowpass, [
+        Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
+        Param("order", "Ordem n", "int", default=2, min=1, max=10, step=1),
+    ]),
+    Process("Passa-baixa gaussiano", run_gaussian_lowpass, [
+        Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
     ]),
     ),
 

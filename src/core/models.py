@@ -34,7 +34,7 @@ class Param:
 
 
 # Categorias exibidas como botões no topo da tela de processos
-CATEGORIES = ("Decomposição", "Transformação", "Filtros", "Ruído")
+CATEGORIES = ("Decomposição", "Transformação", "Filtros", "Frequência", "Ruído")
 
 
 @dataclass
