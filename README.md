@@ -1,10 +1,10 @@
 # pixelLab
 
-Software para aplicar processos de processamento digital de imagens a uma imagem carregada pelo usuário, com parâmetros ajustáveis, visualização da imagem original ao lado do resultado e exibição de dados acessórios (canais, histogramas, métricas).
+Software para aplicar processos de processamento digital de imagens a uma imagem carregada pelo usuário, com parâmetros ajustáveis, visualização da imagem original ao lado do resultado e exibição de dados acessórios (canais, histogramas, espectros, métricas).
 
 Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB, CI, DSC).
 
-> **Status: em desenvolvimento.** Todos os processos exigidos estão implementados, mas a interface atual (`ui_test.py`) é uma **interface de testes**, não a versão final. Ela já permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados e **encadear processos** com histórico e desfazer. Veja a seção [O que falta](#o-que-falta).
+> **Status:** todos os processos estão implementados e a interface (`ui_test.py`) permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados, **encadear processos** com histórico e desfazer, e acompanhar processos demorados por uma **tela de carregamento**, sem travar a janela.
 
 ---
 
@@ -15,10 +15,11 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 - [Arquitetura e filosofia](#arquitetura-e-filosofia)
 - [Convenções de imagem](#convenções-de-imagem)
 - [Processos implementados](#processos-implementados)
+- [Desempenho e execução em segundo plano](#desempenho-e-execução-em-segundo-plano)
 - [Como chamar os processos](#como-chamar-os-processos)
 - [Como adicionar um novo processo](#como-adicionar-um-novo-processo)
-- [Interface de testes](#interface-de-testes)
-- [O que falta](#o-que-falta)
+- [Interface](#interface)
+- [Pontos em aberto](#pontos-em-aberto)
 - [Diretrizes para contribuição (pessoas e assistentes de IA)](#diretrizes-para-contribuição-pessoas-e-assistentes-de-ia)
 
 ---
@@ -30,6 +31,7 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 - Python **3.10 ou superior** (o código usa a sintaxe `tipo | None` em anotações avaliadas em tempo de execução)
 - `numpy`
 - `opencv-python`
+- `scipy` (FFT dos filtros de frequência, em `ops/frequency.py`)
 - `tkinter` (vem com o Python no Windows e no macOS; no Linux pode ser preciso instalar, por exemplo `sudo apt install python3-tk`)
 
 **Instalação e execução:**
@@ -40,7 +42,9 @@ cd src
 python main.py
 ```
 
-Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), então o programa deve ser executado **de dentro de `src/`**.
+O `requirements.txt` deve listar `numpy`, `opencv-python` e `scipy`.
+
+Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `import theme`, `import loading`), então o programa deve ser executado **de dentro de `src/`**.
 
 ---
 
@@ -52,15 +56,16 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
 ├── requirements.txt       # dependências Python
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
-    ├── ui_test.py         # interface Tkinter de testes (categorias, prévia ao vivo, histórico)
-    ├── theme.py          # aparência: cores, fontes e estilos (todas as cores ficam aqui)
+    ├── ui_test.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
+    ├── theme.py           # aparência: cores, fontes e estilos (todas as cores ficam aqui)
+    ├── loading.py         # tela "Carregando filtro..." e execução em segundo plano
     ├── assets/
     │   └── icon.png       # ícone da janela
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
     │   ├── models.py      # ProcessResult, Param, Process, CATEGORIES
     │   ├── processes.py   # adaptadores run_*, lista PROCESSES (agrupada por categoria)
     │   └── io.py          # load_image, save_image (+ utilitários antigos não usados)
-    └── ops/               # funções de processamento puras (NumPy/OpenCV)
+    └── ops/               # funções de processamento puras (NumPy/OpenCV/SciPy)
         ├── color.py       # detecção de cinza, conversão, decomposição RGB/HSV
         ├── intensity.py   # limiarização, log, gama, equalização, fatiamento
         ├── frequency.py   # filtros no domínio da frequência (gaussiano e Butterworth)
@@ -76,7 +81,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
 O projeto é dividido em **três camadas**, com dependência em um só sentido:
 
 ```
-ops/  →  core/processes.py  →  interface (ui_test.py)
+ops/  →  core/processes.py  →  interface (ui_test.py, loading.py)
             ↑
       core/models.py
 ```
@@ -87,7 +92,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 - **Não conhecem a interface** nem `ProcessResult`. Não importam Tkinter e não abrem janelas.
 - Devolvem o que é natural para o processo: uma imagem, ou uma tupla quando há mais de uma saída (por exemplo, `histogram_equalization` devolve `(imagem, hist_antes, hist_depois)`).
 - Ficam organizadas por tema: `color.py`, `intensity.py`, `noise.py`, `spatial.py`, `restoration.py` e `frequency.py`.
-- Devem ser fáceis de ler e explicar: a avaliação inclui perguntas sobre a natureza de cada processo.
+- Devem ser fáceis de ler e de explicar: cada função documenta a fórmula e o efeito dos parâmetros.
 
 ### 2. `core/models.py`: contratos
 
@@ -95,7 +100,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 |---|---|
 | `ProcessResult` | O que todo processo devolve à interface: `image` (saída principal, pode ser `None`), `images` (imagens acessórias), `histograms` (arrays de 256 posições) e `info` (métricas em texto). |
 | `Param` | Descreve um parâmetro ajustável: `name` (nome do argumento), `label` (texto exibido), `kind` (`"int"`, `"float"`, `"bool"`, `"choice"`), `default`, `min`, `max`, `step` e `choices`. |
-| `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`) e a `category` usada nos botões de filtro da interface. |
+| `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`) e a `category` usada no dropdown e no menu da interface. |
 
 `models.py` também define `CATEGORIES`, a tupla com as categorias exibidas no dropdown e no menu Processos (hoje: `Decomposição`, `Transformação`, `Filtros`, `Frequência` e `Ruído`). A ordem da tupla é a ordem de exibição.
 
@@ -105,6 +110,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 - A lista `PROCESSES` é a **fonte única** de processos do programa. A interface monta o menu, os controles de parâmetros e a habilitação por tipo de imagem **somente** a partir dela.
 - `available_processes(is_gray)` filtra os processos válidos para o tipo da imagem atual.
 - A função auxiliar `_in("Categoria", Process(...), ...)` agrupa os processos e preenche `Process.category`. `PROCESSES` é montada com um bloco `*_in(...)` por categoria. Um processo fora de qualquer `_in` fica sem categoria e aparece apenas em **Todos**.
+- Os processos de frequência guardam em memória a FFT da última imagem processada (veja [Desempenho](#desempenho-e-execução-em-segundo-plano)).
 
 **Consequência principal:** adicionar um processo **não exige mexer na interface**. Basta criar a função em `ops/`, o adaptador `run_*` e uma entrada em `PROCESSES`, dentro do bloco `_in(...)` da categoria certa.
 
@@ -125,13 +131,13 @@ Todas as camadas assumem estas regras:
 - **Não modificar a imagem de entrada.** Fatias do NumPy são visões, então use `.copy()` quando for alterar valores.
 - **Cuidado com estouro de `uint8`**: `200 + 100` vira `44`. Faça contas em `float`/`int` e converta de volta com `np.clip` + `astype(np.uint8)`, ou use funções do OpenCV que saturam (`cv2.add` etc.).
 - **Transformações ponto a ponto** (em que o novo valor depende só do valor do pixel) devem usar `_apply_lut` de `ops/intensity.py`: calcula-se a curva para os 256 valores possíveis e aplica-se com `cv2.LUT`. É rápido e funciona em cinza e em cor (a curva é aplicada em cada canal).
-- **Formatos aceitos na leitura:** PNG, JPG/JPEG e WebP. Para formatos com perda, `load_image` aceita uma diferença de até 3 níveis entre canais ao detectar imagens cinza, e para JPEG aplica a rotação EXIF. **O resultado é sempre salvo em PNG** (sem perda), como pede a especificação.
+- **Formatos aceitos na leitura:** PNG, JPG/JPEG e WebP. Para formatos com perda, `load_image` aceita uma diferença de até 3 níveis entre canais ao detectar imagens cinza, e para JPEG aplica a rotação EXIF. **O resultado é sempre salvo em PNG** (sem perda).
 
 ---
 
 ## Processos implementados
 
-Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é o botão de filtro em que o processo aparece.
+Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é a categoria em que o processo aparece.
 
 | Categoria | Processo | Disponível para | Parâmetros | O que faz |
 |---|---|---|---|---|
@@ -161,6 +167,46 @@ Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é o botão de 
 - Em cor, cada canal é filtrado separadamente.
 - Imagens acessórias: espectro da entrada e espectro filtrado (centralizados, em escala logarítmica e média dos canais) e o filtro `H`. Os espectros são reduzidos ao tamanho da imagem, e cada um é reescalado separadamente para [0, 255].
 - No passa-alta, os valores negativos são saturados em 0 na saída principal. O **Resultado ajustado** mostra também os negativos (zero em cinza médio).
+
+---
+
+## Desempenho e execução em segundo plano
+
+### Filtros de frequência (`ops/frequency.py`)
+
+A FFT da imagem não depende dos parâmetros do filtro, então o módulo separa o trabalho em duas partes:
+
+```python
+spectrum = image_spectrum(image)                  # FFT da imagem preenchida: uma vez por imagem
+H = gaussian_transfer(image.shape, d0)            # a cada mudança de parâmetro (barato)
+result = filter_spectrum(spectrum, H, image.shape)  # multiplicação por H e FFT inversa
+```
+
+- `core/processes.py` guarda a FFT (e o `|F|`) da última imagem processada. Ao mexer no `D0` ou na ordem, só `H` e a FFT inversa são refeitos. A FFT direta só é refeita quando a entrada muda (a comparação é por conteúdo, então uma cópia da mesma imagem também aproveita o cache).
+- `gaussian_transfer` explora a separabilidade, `exp(−(u² + v²)/2D0²) = exp(−u²/2D0²) · exp(−v²/2D0²)`, e combina dois vetores com um produto externo, em vez de calcular uma exponencial por ponto do espectro.
+- `butterworth_transfer` usa `(D/D0)^2n = (D²/D0²)^n`, sem raiz quadrada.
+- `H` e os eixos de frequência são `float32`. Os eixos ficam em cache por tamanho de imagem.
+- A FFT usa `scipy.fft` com `workers=-1`, em `float32`/`complex64`, com todos os canais juntos num único array. Só as `M` linhas reais entram na FFT de linhas, e só as `M` linhas recortadas passam pela FFT inversa de linhas (o preenchimento é feito implicitamente por `n=P`).
+- O resultado difere do cálculo em `float64` apenas pela precisão do `float32` (da ordem de 1e-4 níveis de cinza).
+- `apply_transfer(image, H)` continua existindo como atalho sem cache.
+
+### Outros processos
+
+- **Mediana adaptativa** (`ops/restoration.py`): em vez de percorrer pixel a pixel, calcula cada tamanho de janela para a imagem toda e o usa só nos pixels ainda pendentes. A imagem é dividida em blocos processados em paralelo (`ThreadPoolExecutor`).
+- **Transformações ponto a ponto:** tabela de 256 valores (`_apply_lut` + `cv2.LUT`).
+- **Filtros espaciais:** funções do OpenCV (`GaussianBlur`, `medianBlur`, `erode`, `dilate`, `boxFilter`, `Sobel`).
+
+### Tela de carregamento (`loading.py`)
+
+Processos pesados rodam **fora da thread da interface**, para a janela não travar:
+
+- `BackgroundRunner.submit(func, on_done, on_error)` executa `func` numa thread e entrega o resultado na thread do Tkinter (que não pode ser usado de outras threads).
+- `LoadingOverlay` cobre a área das imagens com **"Carregando filtro..."** e reticências animadas em loop. Só aparece se o processo passar de **150 ms**, então filtros rápidos não fazem a tela piscar.
+- Se o usuário pedir outro cálculo enquanto um está rodando (por exemplo, arrastando um slider), só o resultado do **último pedido** é aplicado. Os anteriores são descartados.
+- Uma tela fechada durante o cálculo (fechar a imagem, sair do app) é ignorada com segurança. `BackgroundRunner.cancel()` descarta o pedido em andamento.
+- O cálculo descartado continua até o fim em segundo plano (uma thread de Python não pode ser interrompida), mas o resultado é ignorado.
+
+Consequência para quem escreve processos: **funções `run_*` e `ops/*` rodam numa thread secundária** e não podem usar Tkinter nem acessar widgets.
 
 ---
 
@@ -200,6 +246,7 @@ Regras:
 - `Process.apply` completa os parâmetros ausentes com os valores padrão.
 - Verifique `available_for(is_gray)` antes de aplicar. Um processo fora do seu tipo de imagem pode falhar (a equalização, por exemplo, gera `ValueError` com imagem colorida).
 - Para usar um processo exclusivo de cinza numa imagem colorida, converta antes com `ops.color.to_gray(image)`.
+- `apply` pode ser chamado de uma thread secundária, como faz a interface.
 
 ### Encadeando processos em código
 
@@ -270,18 +317,18 @@ Process("Mediana", run_median, [
 ]),
 ```
 
-Pronto: o processo aparece no menu, sob o botão da categoria e em **Todos**, com os sliders, e o resultado é exibido e pode ser encadeado, **sem nenhuma alteração na interface**. A ordem na lista segue a ordem em `PROCESSES`.
+Pronto: o processo aparece no menu, sob a categoria e em **Todos**, com os sliders, e o resultado é exibido e pode ser encadeado, **sem nenhuma alteração na interface**. A ordem na lista segue a ordem em `PROCESSES`.
 
 ### Nova categoria
 
-1. Acrescente o nome em `CATEGORIES`, em `core/models.py`. A posição na tupla define a posição do botão.
+1. Acrescente o nome em `CATEGORIES`, em `core/models.py`. A posição na tupla define a posição no dropdown e no menu.
 2. Em `core/processes.py`, crie um bloco `*_in("Nome da categoria", ...)` com os processos.
 
-O botão aparece sozinho. Se nenhum processo da categoria for válido para a imagem atual (por exemplo, só há processos de cor e a imagem é cinza), ele fica desabilitado.
+A categoria aparece sozinha. Se nenhum processo da categoria for válido para a imagem atual (por exemplo, só há processos de cor e a imagem é cinza), ela some do dropdown e seus itens ficam desabilitados no menu.
 
 ### Processo com saídas extras
 
-Quando a especificação pede mais do que a imagem principal, o `run_*` preenche os demais campos do `ProcessResult`. Exemplo real (equalização):
+Quando o processo precisa mostrar mais do que a imagem principal, o `run_*` preenche os demais campos do `ProcessResult`. Exemplo real (equalização):
 
 ```python
 def run_equalization(image):
@@ -300,13 +347,14 @@ Um processo que só gera imagens acessórias (como a decomposição RGB) devolve
 
 - [ ] A função em `ops/` é pura, recebe e devolve `uint8` e não altera a entrada.
 - [ ] A função trata imagens 2D (cinza) e, se fizer sentido, 3D (cor, em BGR).
+- [ ] Nem a função em `ops/` nem o `run_*` usam Tkinter (eles rodam numa thread secundária).
 - [ ] Os nomes em `Param.name` são **idênticos** aos argumentos do `run_*`.
 - [ ] O `Process` está dentro do bloco `_in(...)` da categoria correta (senão aparece só em **Todos**).
-- [ ] `gray` e `color` refletem quando o processo faz sentido (a especificação exige desabilitar processos irrelevantes para cada tipo de imagem).
-- [ ] Saídas extras exigidas pela especificação vão para `images`, `histograms` ou `info` do `ProcessResult` (por exemplo, o Laplaciano ajustado no realce por Laplaciano).
-- [ ] **Filtros espaciais têm o parâmetro de tamanho da janela** (exigência da especificação para *todos* eles): `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares. Respeite os limites da função usada (o `cv2.Sobel`, por exemplo, só aceita 3, 5 e 7). Para garantir valor ímpar também em chamadas fora da interface, o `run_*` pode passar `ksize | 1` (como fazem `run_laplacian` e `run_sobel`).
+- [ ] `gray` e `color` refletem quando o processo faz sentido (processos irrelevantes para um tipo de imagem ficam desabilitados).
+- [ ] Saídas extras (canais, Laplaciano ajustado, espectros, histogramas, métricas) vão para `images`, `histograms` ou `info` do `ProcessResult`.
+- [ ] **Filtros espaciais têm o parâmetro de tamanho da janela:** `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares. Respeite os limites da função usada (o `cv2.Sobel`, por exemplo, só aceita 3, 5 e 7). Para garantir valor ímpar também em chamadas fora da interface, o `run_*` pode passar `ksize | 1` (como fazem `run_laplacian` e `run_sobel`).
 - [ ] Parâmetros não numéricos usam `kind="bool"` ou `kind="choice"` (com `choices`).
-- [ ] Se o processo for adicionado, atualize a tabela de [Processos implementados](#processos-implementados) e remova-o de [O que falta](#o-que-falta).
+- [ ] Se o processo for adicionado, atualize a tabela de [Processos implementados](#processos-implementados).
 
 ### Mudanças no contrato
 
@@ -314,16 +362,16 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 ---
 
-## Interface de testes
+## Interface
 
-`ui_test.py` é uma interface Tkinter **voltada a testes**, feita para validar os processos durante o desenvolvimento. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
+`ui_test.py` é a interface Tkinter do programa. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
 
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
    - um **dropdown de categoria** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) acima da lista de processos, que filtra a lista;
    - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
    - no centro, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
-   - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
+   - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados com OpenCV, sem matplotlib) e as métricas;
    - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
 3. **Passo:** revisão de um passo do histórico (duplo clique na lista). Mostra "Entrada" e "Filtrada" lado a lado, os parâmetros usados, as saídas acessórias e o botão **Salvar resultado...**.
 
@@ -333,15 +381,19 @@ Atalhos: `Ctrl+O` abrir, `Ctrl+S` salvar, `Ctrl+W` fechar imagem, `Ctrl+Z` desfa
 
 Os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
 
+A aparência (cores, fontes, sliders, checkboxes) fica toda em `theme.py`. Os `Frame` e `Label` do tema são do `tk`, e não do `ttk`, para a janela já nascer com a cor certa e a tela não piscar.
+
 ### Visualização ampliada
 
 Clicar em qualquer imagem (ou usar **Ampliar**, `F2` e `F3`) abre uma janela com zoom pela roda do mouse ou `+`/`-`, arraste para mover, `0` para ajustar à janela, `1` para 100% e a leitura do pixel sob o ponteiro. As janelas da entrada e da prévia acompanham os ajustes ao vivo. Ao ampliar, usa-se vizinho mais próximo, para ver os pixels reais. O zoom não altera a imagem processada.
 
 ### Prévia ao vivo
 
-- Ao selecionar um processo, a prévia é calculada com os parâmetros atuais.
-- Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não travar ao arrastar os sliders.
-- O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia.
+- Ao selecionar um processo, a prévia é calculada com os parâmetros atuais, **em segundo plano**. Se passar de 150 ms, aparece a tela **"Carregando filtro..."** sobre a área das imagens (veja [Tela de carregamento](#tela-de-carregamento-loadingpy)).
+- Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não calcular a cada passo do slider.
+- Se o usuário mexer de novo enquanto a prévia calcula, só o resultado do último ajuste é mostrado.
+- O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia. O cache é invalidado quando a entrada muda (aplicar, desfazer, refazer, conversão para cinza).
+- Clicar em **Aplicar** (ou `Ctrl+Enter`, ou o **Aplicar** de uma imagem acessória) com a prévia ainda calculando **espera ela terminar** e então confirma o passo.
 - Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece embaixo da área das imagens.
 - A caixa de parâmetros tem altura fixa, calculada para o processo com mais parâmetros, para que o botão e as imagens não mudem de posição ao trocar de processo.
 
@@ -373,35 +425,22 @@ Detalhes de comportamento:
 - A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
 - Ao confirmar um passo, o checkbox de conversão para cinza é desmarcado, pois o resultado já é a nova base.
 
-Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma.
+Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma. `App.pending_key` identifica a prévia que está sendo calculada em segundo plano e `App.preview_waiters` guarda o que fazer quando ela terminar (por exemplo, confirmar o passo).
 
 **Limitações conhecidas:**
 
 - Desfazer e refazer andam um passo por vez.
 - O histórico vive só na sessão e não pode ser salvo nem reaplicado em outra imagem.
-- Cada passo guarda suas imagens em memória, então imagens grandes com muitos passos consomem bastante RAM.
-- A prévia roda na thread da interface: um processo lento trava a janela enquanto calcula.
+- Cada passo guarda suas imagens em memória, então imagens grandes com muitos passos consomem bastante RAM. O cache da FFT guarda ainda o espectro da última imagem (cerca de 60 MB para uma imagem colorida Full HD).
+- Um cálculo descartado (por exemplo, por um ajuste novo do slider) não é interrompido: ele termina em segundo plano e o resultado é ignorado.
 
 ---
 
-## O que falta
+## Pontos em aberto
 
-### Processos da especificação
-
-Todos os processos da especificação estão implementados. Ao adicionar extras, siga [Como adicionar um novo processo](#como-adicionar-um-novo-processo).
-
-**Imagens coloridas:** para filtros, aplique em cada canal (muitas funções do OpenCV já fazem isso) ou, se o processo for definido sobre a intensidade (como o Sobel), converta para cinza dentro da função. Se um processo não fizer sentido em cor, marque `color=False`.
-
-### Requisitos gerais pendentes
-
-- [x] **Encadeamento (serialização) de processos:** implementado na interface de testes, com prévia ao vivo, histórico, desfazer e reiniciar (veja [Encadeamento e histórico](#encadeamento-e-histórico)). Ao construir a interface final, mantenha essas funções. Uma extensão possível é exportar o histórico como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
-- [ ] **Interface final:** substituir ou evoluir `ui_test.py` para uma interface única e intuitiva, próxima do esboço da especificação, com imagem de entrada, imagem de saída, seleção de processos, parâmetros e dados acessórios visíveis ao mesmo tempo.
-- [ ] **Ambiente de execução:** a especificação exige que o software seja de fácil execução e que o grupo forneça o ambiente. Já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
-- [ ] **Desempenho:** o tempo de execução entra na avaliação. Prefira operações vetorizadas (NumPy/OpenCV) a laços em Python, principalmente em imagens grandes. A mediana adaptativa (por blocos) e os filtros de frequência (por canal) usam threads; os de frequência são os mais lentos, levando cerca de 1 s em Full HD colorido e vários segundos acima de 10 megapixels. A prévia ao vivo recalcula o processo a cada ajuste de parâmetro, então um processo lento deixa a interface travando ao arrastar os sliders.
-
-### Código legado
-
-`core/io.py` contém `open_file()` e `show_image()`, que **não são usados** pela interface atual. `open_file()` cria uma janela `Tk` própria e não deve ser chamado de dentro da `App` (dois `Tk()` no mesmo programa causam problemas). Eles podem ser removidos ou movidos para um script de testes. O ideal é que `core/` não dependa de Tkinter.
+- **Ambiente de execução:** já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
+- **Receita de processos:** uma extensão possível do histórico é exportá-lo como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
+- **Código legado:** `core/io.py` contém `open_file()` e `show_image()`, que **não são usados** pela interface atual. `open_file()` cria uma janela `Tk` própria e não deve ser chamado de dentro da `App` (dois `Tk()` no mesmo programa causam problemas). Eles podem ser removidos ou movidos para um script de testes. O ideal é que `core/` não dependa de Tkinter.
 
 ---
 
@@ -411,11 +450,11 @@ Esta seção resume como o projeto deve ser interpretado e estendido. Se você u
 
 ### Princípios
 
-1. **Separação de camadas.** Lógica de processamento fica em `ops/`, adaptação ao formato da interface em `core/processes.py` e exibição na interface. A interface **nunca** deve conter lógica específica de um processo (nada de `if processo == "Sobel": ...`). Isso vale também para categorias e histórico: eles usam apenas `Process.category`, `Process.apply` e `ProcessResult`.
+1. **Separação de camadas.** Lógica de processamento fica em `ops/`, adaptação ao formato da interface em `core/processes.py` e exibição na interface. A interface **nunca** deve conter lógica específica de um processo (nada de `if processo == "Sobel": ...`). Isso vale também para categorias, histórico e tela de carregamento: eles usam apenas `Process.category`, `Process.apply` e `ProcessResult`.
 2. **Registro como fonte única.** Todo processo existe porque está em `PROCESSES`. Menu, categorias, parâmetros e habilitação por tipo de imagem são derivados de lá.
 3. **Contrato estável.** Todo `run_*` devolve `ProcessResult`. Toda imagem é `uint8`, em BGR (cor) ou 2D (cinza), padronizada por `load_image`.
-4. **Simplicidade didática.** O código será explicado oralmente na avaliação. Prefira implementações claras, que sigam a definição do processo vista em aula (as fórmulas do Gonzalez & Woods), a otimizações obscuras. Quando usar uma função pronta do OpenCV, entenda e documente o que ela faz.
-5. **Fidelidade à especificação.** Os parâmetros e as saídas de cada processo seguem o documento do projeto (por exemplo, a decomposição RGB fornece três imagens **em escala de cinza**; o realce por Laplaciano mostra **também** o Laplaciano ajustado). Extras são bem-vindos, como opções, sem substituir o que é exigido.
+4. **Sem Tkinter fora da interface.** `ops/` e `core/processes.py` rodam em threads secundárias e não podem tocar em widgets. Dados da interface (como a imagem atual ou os valores dos sliders) são lidos na thread principal e passados como argumentos.
+5. **Clareza antes de otimização.** O código deve ser fácil de explicar. Prefira implementações claras, que sigam a definição do processo (as fórmulas do Gonzalez & Woods). Otimizações só entram quando têm ganho real e ficam **documentadas na docstring**, como a separabilidade do filtro gaussiano e o cache da FFT em `ops/frequency.py`. Quando usar uma função pronta do OpenCV ou do SciPy, entenda e documente o que ela faz.
 
 ### Estilo de código
 
