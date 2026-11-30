@@ -4,7 +4,7 @@ Software para aplicar processos de processamento digital de imagens a uma imagem
 
 Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB, CI, DSC).
 
-> **Status: em desenvolvimento.** Parte dos processos exigidos já está implementada, e a interface atual (`ui_test.py`) é uma **interface de testes**, não a versão final. Ela já permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados e **encadear processos** com histórico e desfazer. Veja a seção [O que falta](#o-que-falta).
+> **Status: em desenvolvimento.** Todos os processos exigidos estão implementados, mas a interface atual (`ui_test.py`) é uma **interface de testes**, não a versão final. Ela já permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados e **encadear processos** com histórico e desfazer. Veja a seção [O que falta](#o-que-falta).
 
 ---
 
@@ -62,7 +62,9 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
     └── ops/               # funções de processamento puras (NumPy/OpenCV)
         ├── color.py       # detecção de cinza, conversão, decomposição RGB/HSV
         ├── intensity.py   # limiarização, log, gama, equalização, fatiamento
+        ├── frequency.py   # filtros no domínio da frequência (gaussiano e Butterworth)
         ├── noise.py       # ruídos gaussiano e sal e pimenta
+        ├── restoration.py # mediana adaptativa
         └── spatial.py     # filtros espaciais (gaussiano, mediana, mínimo, máximo, aguçamento, Laplaciano, Sobel)
 ```
 
@@ -83,7 +85,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 - São funções **puras**: recebem um `np.ndarray` e parâmetros e devolvem o resultado.
 - **Não conhecem a interface** nem `ProcessResult`. Não importam Tkinter e não abrem janelas.
 - Devolvem o que é natural para o processo: uma imagem, ou uma tupla quando há mais de uma saída (por exemplo, `histogram_equalization` devolve `(imagem, hist_antes, hist_depois)`).
-- Ficam organizadas por tema: `color.py`, `intensity.py`, `noise.py`, `spatial.py` e, futuramente, `frequency.py` etc.
+- Ficam organizadas por tema: `color.py`, `intensity.py`, `noise.py`, `spatial.py`, `restoration.py` e `frequency.py`.
 - Devem ser fáceis de ler e explicar: a avaliação inclui perguntas sobre a natureza de cada processo.
 
 ### 2. `core/models.py`: contratos
@@ -94,7 +96,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 | `Param` | Descreve um parâmetro ajustável: `name` (nome do argumento), `label` (texto exibido), `kind` (`"int"`, `"float"`, `"bool"`, `"choice"`), `default`, `min`, `max`, `step` e `choices`. |
 | `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`) e a `category` usada nos botões de filtro da interface. |
 
-`models.py` também define `CATEGORIES`, a tupla com as categorias exibidas como botões no topo da tela de processos (hoje: `Decomposição`, `Transformação`, `Filtros` e `Ruído`). A ordem da tupla é a ordem dos botões.
+`models.py` também define `CATEGORIES`, a tupla com as categorias exibidas como botões no topo da tela de processos (hoje: `Decomposição`, `Transformação`, `Filtros`, `Frequência` e `Ruído`). A ordem da tupla é a ordem dos botões.
 
 ### 3. `core/processes.py`: registro
 
@@ -144,10 +146,20 @@ Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é o botão de 
 | Filtros | Máscara de aguçamento | cinza e cor | tamanho do kernel (ímpar), peso `w`, sigma | Realça detalhes somando à imagem a diferença entre ela e uma versão suavizada pela gaussiana: `g = f + w · (f − suavizada)`. Pesos altos geram halos e amplificam o ruído. |
 | Filtros | Realce por Laplaciano | cinza e cor | tamanho do kernel (ímpar, 3 a 31), peso `c` | `g = f − c · ∇²f` (sinal negativo porque o centro do kernel é negativo). O kernel tem todos os coeficientes 1 e o centro `1 − n²`; em 3×3 é o kernel de 8 vizinhos do Gonzalez. O Laplaciano é multiplicado por `8 / (n² − 1)` para que todas as janelas tenham a escala do 3×3 (com 3×3 e `c = 1`, é exatamente a fórmula do livro). Exibe também o **Laplaciano ajustado** (reescalado para [0, 255], com zero em cinza médio). Em cor, cada canal é realçado separadamente. |
 | Filtros | Gradiente de Sobel | cinza e cor | tamanho do kernel (3, 5 ou 7) | Calcula as derivadas `Gx` e `Gy` com os kernels de Sobel e a magnitude `M = √(Gx² + Gy²)`, que destaca as bordas. A saída principal é a magnitude reescalada para [0, 255]; `Gx` e `Gy` são exibidas como imagens acessórias (zero em cinza médio, positivo claro, negativo escuro), e a magnitude máxima real aparece nas informações. Imagens coloridas são convertidas para cinza antes, então o resultado é sempre em cinza. O limite de 3 a 7 é do `cv2.Sobel`. |
+| Filtros | Mediana adaptativa | cinza e cor | janela máxima (ímpar, 3 a 31) | Para cada pixel, a janela cresce a partir de 3×3 até a mediana não ser um impulso (`zmin < zmed < zmax`) ou atingir o tamanho máximo, caso em que a saída é `zmed`. Se a mediana serve, o pixel é preservado quando `zmin < zxy < zmax` e trocado por `zmed` caso contrário. Remove sal e pimenta preservando mais detalhes que a mediana comum. Em cor, cada canal é filtrado separadamente. Exibe a quantidade de valores alterados. |
+| Frequência | Passa-baixa e passa-alta gaussiano | cinza e cor | frequência de corte `D0` | Passa-baixa: `H = exp(−D² / 2·D0²)`, que suaviza a imagem sem ringing. Passa-alta: `1 − H`, que mantém bordas e detalhes. |
+| Frequência | Passa-baixa e passa-alta Butterworth | cinza e cor | frequência de corte `D0`, ordem `n` | Passa-baixa: `H = 1 / (1 + (D/D0)^2n)`. Passa-alta: `1 − H`. Ordens altas tornam o corte mais abrupto e aumentam o ringing. |
 | Ruído | Ruído gaussiano | cinza e cor | intensidade (desvio padrão `σ`), média `μ` | Soma a cada pixel um valor sorteado de uma normal `N(μ, σ²)` e satura em [0, 255]. Em cor, cada canal recebe ruído independente. Exibe a média e o desvio padrão do ruído efetivo (após a saturação). |
 | Ruído | Ruído sal | cinza e cor | densidade | Uma fração `densidade` dos pixels vira branco (255). |
 | Ruído | Ruído pimenta | cinza e cor | densidade | Uma fração `densidade` dos pixels vira preto (0). |
 | Ruído | Ruído sal e pimenta | cinza e cor | densidade, proporção de sal | Uma fração `densidade` dos pixels é afetada; entre eles, a `proporção de sal` define quantos viram 255 e o restante vira 0. Em cor, o pixel inteiro vira branco ou preto. Exibe a quantidade de pixels de sal e de pimenta. |
+
+**Sobre os filtros de frequência:**
+
+- `D0` é medido em pixels do espectro da imagem preenchida (`2M × 2N`), como no Gonzalez. O preenchimento é com **zeros**, então as bordas da imagem escurecem no passa-baixa e são realçadas no passa-alta. Na prática, o preenchimento é arredondado para um tamanho rápido para a FFT, e as frequências são convertidas de volta para a escala `2M × 2N`.
+- Em cor, cada canal é filtrado separadamente.
+- Imagens acessórias: espectro da entrada e espectro filtrado (centralizados, em escala logarítmica e média dos canais) e o filtro `H`. Os espectros são reduzidos ao tamanho da imagem, e cada um é reescalado separadamente para [0, 255].
+- No passa-alta, os valores negativos são saturados em 0 na saída principal. O **Resultado ajustado** mostra também os negativos (zero em cinza médio).
 
 ---
 
@@ -307,7 +319,7 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
-   - **botões de categoria fixos no topo** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Ruído**) que filtram a lista de processos;
+   - **botões de categoria fixos no topo** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) que filtram a lista de processos;
    - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
    - no centro, a caixa de **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), o botão **Aplicar** e, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
    - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
@@ -364,17 +376,9 @@ Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâ
 
 ## O que falta
 
-### Processos da especificação ainda não implementados
+### Processos da especificação
 
-| Processo | Parâmetros exigidos | Observações |
-|---|---|---|
-| Passa-baixa e passa-alta gaussiano | frequência de corte `D0` | domínio da frequência (FFT); útil mostrar o espectro e o filtro em `images` |
-| Passa-baixa e passa-alta Butterworth | `D0`, ordem `n` | idem |
-| Filtro adaptativo de mediana | tamanho máximo da janela | implementação própria (o OpenCV não tem) |
-
-**Sugestão de módulos:** `ops/frequency.py` (filtros no domínio da frequência) e `ops/restoration.py` (mediana adaptativa). Os filtros no domínio do espaço já estão todos em `ops/spatial.py`.
-
-**Categorias:** a mediana adaptativa cabe em **Filtros**. Para os filtros no domínio da frequência, considere criar uma categoria própria (por exemplo, `Frequência`), seguindo o passo [Nova categoria](#nova-categoria).
+Todos os processos da especificação estão implementados. Ao adicionar extras, siga [Como adicionar um novo processo](#como-adicionar-um-novo-processo).
 
 **Imagens coloridas:** para filtros, aplique em cada canal (muitas funções do OpenCV já fazem isso) ou, se o processo for definido sobre a intensidade (como o Sobel), converta para cinza dentro da função. Se um processo não fizer sentido em cor, marque `color=False`.
 
@@ -383,7 +387,7 @@ Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâ
 - [x] **Encadeamento (serialização) de processos:** implementado na interface de testes, com prévia ao vivo, histórico, desfazer e reiniciar (veja [Encadeamento e histórico](#encadeamento-e-histórico)). Ao construir a interface final, mantenha essas funções. Uma extensão possível é exportar o histórico como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
 - [ ] **Interface final:** substituir ou evoluir `ui_test.py` para uma interface única e intuitiva, próxima do esboço da especificação, com imagem de entrada, imagem de saída, seleção de processos, parâmetros e dados acessórios visíveis ao mesmo tempo.
 - [ ] **Ambiente de execução:** a especificação exige que o software seja de fácil execução e que o grupo forneça o ambiente. Já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
-- [ ] **Desempenho:** o tempo de execução entra na avaliação. Prefira operações vetorizadas (NumPy/OpenCV) a laços em Python, principalmente na mediana adaptativa. A prévia ao vivo recalcula o processo a cada ajuste de parâmetro, então um processo lento deixa a interface travando ao arrastar os sliders.
+- [ ] **Desempenho:** o tempo de execução entra na avaliação. Prefira operações vetorizadas (NumPy/OpenCV) a laços em Python, principalmente em imagens grandes. A mediana adaptativa (por blocos) e os filtros de frequência (por canal) usam threads; os de frequência são os mais lentos, levando cerca de 1 s em Full HD colorido e vários segundos acima de 10 megapixels. A prévia ao vivo recalcula o processo a cada ajuste de parâmetro, então um processo lento deixa a interface travando ao arrastar os sliders.
 
 ### Código legado
 
