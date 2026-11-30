@@ -22,12 +22,13 @@ from tkinter import filedialog, messagebox, ttk
 import cv2
 import numpy as np
 
-import theme
-from theme import Frame, Label
+import gui.theme as theme
+from gui.theme import Frame, Label
 from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.processes import PROCESSES, available_processes
+from gui.loading import BackgroundRunner, LoadingOverlay
 
 APP_NAME = "PixelLab"
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
@@ -434,6 +435,9 @@ class App(tk.Tk):
         self.preview_job = None                    # id do after() pendente da prévia
         self.preview_key = None                    # (processo, valores) da prévia em cache
         self.preview_result = None                 # resultado em cache (é o que o Aplicar confirma)
+        self.pending_key = None                    # (processo, valores) da prévia que está sendo calculada
+        self.preview_waiters = []                  # o que fazer quando a prévia atual ficar pronta
+        self.runner = None                         # roda os processos em segundo plano
 
         self.params_process = None                 # processo com controles na caixa de parâmetros
         self.viewers = {}                          # "input"/"output" -> janela de zoom ao vivo
@@ -866,6 +870,10 @@ class App(tk.Tk):
         self.status.pack(side="bottom", fill="x", padx=12, pady=4)
         view = ScrollFrame(center)
         view.pack(fill="both", expand=True)
+        # "Carregando filtro..." sobre a área das imagens enquanto a prévia é calculada
+        self.runner = BackgroundRunner(LoadingOverlay(view))
+        self.pending_key = None
+        self.preview_waiters = []
         main = Frame(view.inner, style="Workspace", padding=6)
         main.pack(anchor="nw")
 
@@ -949,6 +957,7 @@ class App(tk.Tk):
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
         self.preview_key = None   # a entrada mudou: a prévia em cache não vale mais
+        self.pending_key = None   # e a que estava sendo calculada também (usou a entrada antiga)
         n = len(self.history)
         self.preview_title.configure(
             text="Imagem original" if n == 0 else f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
@@ -1080,28 +1089,60 @@ class App(tk.Tk):
             self.after_cancel(self.preview_job)
         self.preview_job = self.after(PREVIEW_DELAY, self.update_preview)
 
-    def update_preview(self):
+    def update_preview(self, then=None):
+        """
+        Mostra a prévia do processo atual. Se ainda não foi calculada, o cálculo roda em
+        segundo plano, com a tela de carregamento. `then` é chamado quando a prévia estiver pronta.
+        """
         if self.preview_job is not None:
             self.after_cancel(self.preview_job)
             self.preview_job = None
 
-        result, error = None, ""
-        if self.process is not None:
-            values = self.get_values()
-            self.last_values[self.process.name] = values
-            key = (self.process.name, tuple(values.items()))
-            if key == self.preview_key:                  # nada mudou: reaproveita
-                result = self.preview_result
-            else:
-                try:
-                    result = self.process.apply(self.image, **values)
-                    self.preview_key, self.preview_result = key, result
-                except Exception as e:
-                    self.preview_key = self.preview_result = None
-                    error = f"Não foi possível gerar a prévia: {e}"
-        else:
-            self.preview_key = self.preview_result = None
-        self.show_preview(result, error)
+        if self.process is None:
+            self.preview_key = self.preview_result = self.pending_key = None
+            self.preview_waiters = []
+            self.runner.cancel()
+            self.show_preview(None, "")
+            return
+
+        values = self.get_values()
+        self.last_values[self.process.name] = values
+        key = (self.process.name, tuple(values.items()))
+        if key == self.preview_key:                  # nada mudou: reaproveita
+            self.pending_key = None                  # descarta um cálculo antigo, se houver
+            self.preview_waiters = []
+            self.runner.cancel()
+            self.show_preview(self.preview_result, "")
+            if then is not None:
+                then()
+            return
+        if key == self.pending_key:                  # já está sendo calculada: só espera
+            if then is not None:
+                self.preview_waiters.append(then)
+            return
+
+        self.pending_key = key
+        self.preview_waiters = [then] if then is not None else []
+        process, image = self.process, self.image    # lidos aqui: o Tk só pode ser usado nesta thread
+        self.runner.submit(lambda: process.apply(image, **values),
+                           on_done=lambda result: self.preview_ready(key, result),
+                           on_error=self.preview_failed)
+
+    def preview_ready(self, key, result: ProcessResult):
+        if key != self.pending_key:
+            return
+        self.pending_key = None
+        self.preview_key, self.preview_result = key, result
+        self.show_preview(result, "")
+        waiters, self.preview_waiters = self.preview_waiters, []
+        for waiter in waiters:
+            waiter()
+
+    def preview_failed(self, error: Exception):
+        self.pending_key = None
+        self.preview_waiters = []
+        self.preview_key = self.preview_result = None
+        self.show_preview(None, f"Não foi possível gerar a prévia: {error}")
 
     def show_preview(self, result: ProcessResult | None, error: str):
         self.status.configure(text=error)
@@ -1137,7 +1178,10 @@ class App(tk.Tk):
         """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
         if self.screen != "menu" or self.process is None:
             return
-        self.update_preview()   # garante prévia em dia (reaproveita o cache se não mudou)
+        # Garante prévia em dia: reaproveita o cache ou espera o cálculo que está em andamento
+        self.update_preview(then=self.commit_preview)
+
+    def commit_preview(self):
         result = self.preview_result
         if result is None or result.image is None:
             return
@@ -1145,12 +1189,14 @@ class App(tk.Tk):
 
     def apply_accessory(self, name: str):
         """Aplica uma imagem acessória (ex.: um canal da decomposição) como novo passo."""
-        self.update_preview()
-        result = self.preview_result
-        if result is None or name not in result.images:
-            return
-        # O passo guarda a acessória escolhida como saída principal
-        self.commit_result(replace(result, image=result.images[name]), output=name)
+        def commit():
+            result = self.preview_result
+            if result is None or name not in result.images:
+                return
+            # O passo guarda a acessória escolhida como saída principal
+            self.commit_result(replace(result, image=result.images[name]), output=name)
+
+        self.update_preview(then=commit)
 
     def commit_result(self, result: ProcessResult, output: str = ""):
         step = Step(self.process, self.get_values(), result, self.image,
