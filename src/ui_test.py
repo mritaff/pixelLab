@@ -340,6 +340,7 @@ class App(tk.Tk):
         self.preview_key = None                    # (processo, valores) da prévia em cache
         self.preview_result = None                 # resultado em cache (é o que o Aplicar confirma)
 
+        self.params_process = None                 # processo com controles na caixa de parâmetros
         self.viewers = {}                          # "input"/"output" -> janela de zoom ao vivo
         self.process_var = tk.StringVar()          # processo marcado no menu Processos
 
@@ -659,15 +660,13 @@ class App(tk.Tk):
         right.pack(side="left", fill="both", expand=True)
 
         # Informações da imagem de entrada e conversão
-        h, w = self.working.shape[:2]
-        original_gray = self.working.ndim == 2
-        ttk.Label(left, text=f"Tamanho: {w} x {h} px").pack(anchor="w")
-        ttk.Label(left, text=f"Escala de cinza: {'sim' if original_gray else 'não'}").pack(anchor="w")
-        check = ttk.Checkbutton(left, text="Converter para escala de cinza",
-                                variable=self.convert_var, command=self.refresh_menu)
-        check.pack(anchor="w", pady=6)
-        if original_gray:
-            check.state(["disabled"])
+        self.size_label = ttk.Label(left)
+        self.size_label.pack(anchor="w")
+        self.gray_label = ttk.Label(left)
+        self.gray_label.pack(anchor="w")
+        self.gray_check = ttk.Checkbutton(left, text="Converter para escala de cinza",
+                                          variable=self.convert_var, command=self.refresh_menu)
+        self.gray_check.pack(anchor="w", pady=6)
 
         # Flor decorativa, reservada embaixo da lista de processos
         try:
@@ -771,8 +770,17 @@ class App(tk.Tk):
         self.reset_button = ttk.Button(buttons, text="Reiniciar", command=self.reset)
         self.reset_button.pack(side="left", padx=6)
         Tooltip(self.reset_button, "Descartar os passos e voltar à imagem original")
-        self.refresh_history()
+        self.params_process = None   # a caixa de parâmetros foi recriada vazia
+        self.update_menu()
 
+    def update_menu(self):
+        """Atualiza a tela depois que a entrada ou o histórico mudam, sem recriá-la (não pisca)."""
+        h, w = self.working.shape[:2]
+        gray = self.working.ndim == 2
+        self.size_label.configure(text=f"Tamanho: {w} x {h} px")
+        self.gray_label.configure(text=f"Escala de cinza: {'sim' if gray else 'não'}")
+        self.gray_check.state(["disabled"] if gray else ["!disabled"])
+        self.refresh_history()
         self.refresh_menu()
 
     def params_box_height(self) -> int:
@@ -805,9 +813,11 @@ class App(tk.Tk):
         chosen = self.category_var.get()
         self.available = (everything if chosen == ALL
                           else [p for p in everything if p.category == chosen])
-        self.listbox.delete(0, "end")
-        for p in self.available:
-            self.listbox.insert("end", p.name)
+        names = tuple(p.name for p in self.available)
+        if self.listbox.get(0, "end") != names:   # lista igual: mantém a rolagem
+            self.listbox.delete(0, "end")
+            self.listbox.insert("end", *names)
+        self.listbox.selection_clear(0, "end")
 
         if self.process in self.available:
             i = self.available.index(self.process)
@@ -831,8 +841,9 @@ class App(tk.Tk):
 
     def restore_params(self):
         if self.screen == "menu" and self.process is not None:
-            self.last_values.pop(self.process.name, None)
-            self.build_params()
+            for p, var in self.param_vars.values():
+                var.set(p.default)
+            self.update_preview()
             self.notify("Parâmetros restaurados para os valores padrão.")
 
     def on_select(self, _event):
@@ -842,6 +853,10 @@ class App(tk.Tk):
             self.build_params()
 
     def build_params(self):
+        if self.process is not None and self.process is self.params_process:
+            self.update_preview()   # mesmo processo: mantém os controles
+            return
+        self.params_process = self.process
         for widget in self.params_frame.winfo_children():
             widget.destroy()
         self.param_vars = {}
@@ -997,7 +1012,7 @@ class App(tk.Tk):
         self.history.append(step)
         self.working = step.result.image
         self.convert_var.set(False)   # o resultado já é a nova base
-        self.show_menu()
+        self.update_menu()
 
     def undo(self):
         if self.screen != "menu" or not self.history:
@@ -1006,7 +1021,7 @@ class App(tk.Tk):
         self.redo_stack.append(step)
         self.working = step.prev_working
         self.convert_var.set(step.prev_convert)
-        self.show_menu()
+        self.update_menu()
         self.notify(f"Desfeito: {step.name}")
 
     def redo(self):
@@ -1017,14 +1032,14 @@ class App(tk.Tk):
         self.notify(f"Refeito: {step.name}")
 
     def reset(self):
-        if not self.history:
+        if self.screen != "menu" or not self.history:
             return
         if not messagebox.askyesno("Reiniciar", "Descartar todo o histórico e voltar à imagem original?"):
             return
         self.history, self.redo_stack = [], []
         self.working = self.original
         self.convert_var.set(False)
-        self.show_menu()
+        self.update_menu()
         self.notify("Histórico descartado.")
 
     def view_step(self, _event):
