@@ -53,6 +53,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
     ├── ui_test.py         # interface Tkinter de testes (categorias, prévia ao vivo, histórico)
+    ├── theme.py          # aparência: cores, fontes e estilos (todas as cores ficam aqui)
     ├── assets/
     │   └── icon.png       # ícone da janela
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
@@ -321,9 +322,9 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 2. **Processos** (tela principal):
    - um **dropdown de categoria** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) acima da lista de processos, que filtra a lista;
    - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
-   - no centro, a caixa de **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), o botão **Aplicar** e, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
+   - no centro, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
    - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
-   - à direita, o painel **Histórico** (veja abaixo).
+   - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
 3. **Passo:** revisão de um passo do histórico (duplo clique na lista). Mostra "Entrada" e "Filtrada" lado a lado, os parâmetros usados, as saídas acessórias e o botão **Salvar resultado...**.
 
 A **barra de menus** (Arquivo, Editar, Exibir, Processos e Ajuda) fica disponível em todas as telas, e o menu **Processos** tem um submenu por categoria. A **barra de status** no rodapé mostra a última ação e os dados da imagem. Um `*` no título indica alterações não salvas; nesse caso, abrir outra imagem, fechar ou sair pergunta antes se deve salvar.
@@ -341,7 +342,7 @@ Clicar em qualquer imagem (ou usar **Ampliar**, `F2` e `F3`) abre uma janela com
 - Ao selecionar um processo, a prévia é calculada com os parâmetros atuais.
 - Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não travar ao arrastar os sliders.
 - O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia.
-- Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece em vermelho ao lado do **Aplicar**.
+- Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece embaixo da área das imagens.
 - A caixa de parâmetros tem altura fixa, calculada para o processo com mais parâmetros, para que o botão e as imagens não mudem de posição ao trocar de processo.
 
 ### Categorias

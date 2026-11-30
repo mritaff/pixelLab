@@ -17,11 +17,13 @@ import sys
 import tkinter as tk
 from dataclasses import dataclass, replace
 from typing import Any
-from tkinter import filedialog, font, messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import cv2
 import numpy as np
 
+import theme
+from theme import Frame, Label
 from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
@@ -37,6 +39,8 @@ ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
 PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
 ZOOM_STEP = 1.25       # fator de cada passo de zoom
 ZOOM_MAX = 32.0        # ampliação máxima (3200%)
+PARAMS_WIDTH = 290     # largura da caixa de parâmetros
+PARAM_PAD = 5          # espaço acima e abaixo de cada parâmetro
 TOOLTIP_DELAY = 600    # ms com o ponteiro parado até a dica aparecer
 
 
@@ -54,21 +58,29 @@ def to_photo(image: np.ndarray, max_size: int) -> tk.PhotoImage:
     return tk.PhotoImage(data=base64.b64encode(buffer).decode())
 
 
-def histogram_canvas(parent, hist: np.ndarray, width=512, height=140) -> tk.Canvas:
-    """Desenha um histograma de 256 posições em barras."""
-    margin = 16
-    canvas = tk.Canvas(parent, width=width, height=height + margin,
-                       bg="white", highlightthickness=1, highlightbackground="#bbb")
+def histogram_image(hist: np.ndarray, width: int = 512, height: int = 140) -> np.ndarray:
+    """Desenha um histograma de 256 posições em barras, como uma única imagem."""
+    def bgr(color):
+        return tuple(int(color[i:i + 2], 16) for i in (5, 3, 1))
+
+    image = np.full((height + 16, width, 3), bgr(theme.GAP), np.uint8)
     peak = hist.max() or 1
     bar = width / 256
     for i, value in enumerate(hist):
         if value:
-            top = height - value / peak * (height - 4)
-            canvas.create_rectangle(i * bar, top, (i + 1) * bar, height,
-                                    fill="#4a6fa5", outline="")
-    canvas.create_text(2, height + 2, text="0", anchor="nw", font=("TkSmallCaptionFont",))
-    canvas.create_text(width - 2, height + 2, text="255", anchor="ne", font=("TkSmallCaptionFont",))
-    return canvas
+            top = round(height - value / peak * (height - 4))
+            image[top:height, round(i * bar):round((i + 1) * bar)] = bgr(theme.MUTED)
+    for text, x in (("0", 2), ("255", width - 26)):
+        cv2.putText(image, text, (x, height + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.38,
+                    bgr(theme.MUTED), 1, cv2.LINE_AA)
+    return image
+
+
+def set_photo(label, image: np.ndarray, max_size: int):
+    """Mostra a imagem num Label que já existe."""
+    photo = to_photo(image, max_size)
+    label.configure(image=photo)
+    label.image = photo            # mantém a referência (senão o Tk apaga a imagem)
 
 
 @dataclass(eq=False)   # compara por identidade: comparar as imagens geraria erro
@@ -93,14 +105,14 @@ def describe_values(process: Process, values: dict) -> str:
                       for k, v in values.items())
 
 
-class ScrollFrame(ttk.Frame):
+class ScrollFrame(Frame):
     """Frame com barra de rolagem vertical. Coloque os widgets em `self.inner`."""
 
     def __init__(self, parent):
-        super().__init__(parent)
-        canvas = tk.Canvas(self, highlightthickness=0)
+        super().__init__(parent, style="Workspace")
+        self.canvas = canvas = tk.Canvas(self, highlightthickness=0, bg=theme.WORKSPACE)
         bar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        self.inner = ttk.Frame(canvas)
+        self.inner = Frame(canvas, style="Workspace")
 
         self.inner.bind("<Configure>",
                         lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -108,29 +120,6 @@ class ScrollFrame(ttk.Frame):
         canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side="left", fill="both", expand=True)
         bar.pack(side="right", fill="y")
-
-        # Roda do mouse (Windows/macOS usam <MouseWheel>, Linux usa Button-4/5).
-        # Só rola quando o ponteiro está sobre este frame (não atrapalha listas e sliders).
-        def inside(event):
-            try:
-                widget = self.winfo_containing(event.x_root, event.y_root)
-            except (KeyError, tk.TclError):
-                return False
-            while widget is not None:
-                if widget is self:
-                    return True
-                widget = widget.master
-            return False
-
-        def scroll(event, step):
-            if inside(event):
-                canvas.yview_scroll(step, "units")
-
-        canvas.bind_all("<MouseWheel>", lambda e: scroll(e, -1 if e.delta > 0 else 1))
-        canvas.bind_all("<Button-4>", lambda e: scroll(e, -1))
-        canvas.bind_all("<Button-5>", lambda e: scroll(e, 1))
-        self.bind("<Destroy>", lambda e: [canvas.unbind_all(s) for s in
-                                          ("<MouseWheel>", "<Button-4>", "<Button-5>")])
 
 
 class ImageViewer(tk.Toplevel):
@@ -148,18 +137,18 @@ class ImageViewer(tk.Toplevel):
         self.drag = None
         self.job = None
 
-        bar = ttk.Frame(self, padding=6)
+        bar = Frame(self, padding=6)
         bar.pack(fill="x")
         for text, command in (("−", lambda: self.zoom(1 / ZOOM_STEP)),
                               ("+", lambda: self.zoom(ZOOM_STEP)),
                               ("Ajustar à janela", self.fit), ("100%", self.actual_size)):
             ttk.Button(bar, text=text, command=command).pack(side="left", padx=(0, 4))
-        self.zoom_label = ttk.Label(bar)
+        self.zoom_label = Label(bar)
         self.zoom_label.pack(side="left", padx=8)
-        self.pixel_label = ttk.Label(bar)
+        self.pixel_label = Label(bar)
         self.pixel_label.pack(side="right")
 
-        self.canvas = tk.Canvas(self, bg="#404040", highlightthickness=0, cursor="fleur")
+        self.canvas = tk.Canvas(self, bg=theme.WORKSPACE, highlightthickness=0, cursor="fleur")
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda e: self.schedule())
         self.canvas.bind("<MouseWheel>", lambda e: self.zoom(
@@ -273,6 +262,32 @@ class ImageViewer(tk.Toplevel):
         self.zoom_label.configure(text=f"Zoom: {100 * self.scale:.0f}%")
 
 
+class Slider(ttk.Scale):
+    """Controle deslizante que respeita o passo do parâmetro e segue a variável."""
+
+    def __init__(self, parent, param, var):
+        super().__init__(parent, from_=param.min, to=param.max, value=var.get(),
+                         orient="horizontal", takefocus=True)
+        self.param, self.var = param, var
+        var.trace_add("write", lambda *_: self.configure(value=var.get()))
+        for event in ("<Button-1>", "<B1-Motion>"):
+            self.bind(event, self.follow_pointer)
+        for key, direction in (("Left", -1), ("Down", -1), ("Right", 1), ("Up", 1)):
+            self.bind(f"<{key}>", lambda e, d=direction: self.move_to(var.get() + d * param.step))
+
+    def follow_pointer(self, event):
+        self.focus_set()
+        return self.move_to(self.get(event.x, event.y))
+
+    def move_to(self, value: float):
+        p = self.param
+        steps = round((float(value) - p.min) / p.step)
+        value = min(max(round(p.min + steps * p.step, 6), p.min), p.max)
+        if value != self.var.get():
+            self.var.set(value)
+        return "break"   # dispensa o comportamento padrão do ttk.Scale
+
+
 class Tooltip:
     """Dica que aparece ao deixar o ponteiro parado sobre um widget."""
 
@@ -294,8 +309,8 @@ class Tooltip:
         x = self.widget.winfo_rootx()
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
         self.window.wm_geometry(f"+{x}+{y}")
-        tk.Label(self.window, text=self.text, bg="#ffffe0", fg="black",
-                 relief="solid", borderwidth=1, padx=6, pady=2).pack()
+        tk.Label(self.window, text=self.text, bg=theme.GAP, fg=theme.TEXT,
+                 font="TkTooltipFont", borderwidth=0, padx=6, pady=2).pack()
 
     def hide(self, _event=None):
         if self.job is not None:
@@ -304,6 +319,88 @@ class Tooltip:
         if self.window is not None:
             self.window.destroy()
             self.window = None
+
+
+class OutputView(Frame):
+    """Imagens acessórias (com botões), histogramas e métricas de um resultado."""
+
+    def __init__(self, app, parent, result: ProcessResult, prefix: str, apply=None):
+        super().__init__(parent, style="Workspace")
+        self.app, self.result, self.prefix = app, result, prefix
+        self.image_labels, self.hist_labels, self.info_labels = {}, {}, {}
+
+        if result.images:
+            head = self.section("Imagens acessórias")
+            ttk.Button(head, text="Salvar todas...", style="Workspace.TButton",
+                       command=lambda: app.save_all(self.result.images, self.prefix)
+                       ).pack(side="left", padx=12)
+            row = Frame(self, style="Workspace")
+            row.pack(anchor="w")
+            for name in result.images:
+                self.add_image(row, name, apply)
+
+        if result.histograms:
+            self.section("Histogramas")
+            row = Frame(self, style="Workspace")
+            row.pack(anchor="w")
+            for name in result.histograms:
+                frame = Frame(row, padding=6, style="Workspace")
+                frame.pack(side="left", padx=10)
+                Label(frame, text=name, style="Workspace").pack(anchor="w")
+                self.hist_labels[name] = Label(frame, style="Workspace")
+                self.hist_labels[name].pack()
+
+        if result.info:
+            self.section("Informações")
+            for name in result.info:
+                self.info_labels[name] = Label(self, style="Workspace")
+                self.info_labels[name].pack(anchor="w", padx=16)
+        self.fill()
+
+    def section(self, title):
+        Frame(self, height=1, style="Gap").pack(fill="x", pady=(16, 6))
+        head = Frame(self, style="Workspace")
+        head.pack(fill="x", padx=10)
+        Label(head, text=title, style="WorkspaceTitle").pack(side="left")
+        return head
+
+    def add_image(self, row, name, apply):
+        panel = Frame(row, padding=6, style="Workspace")
+        panel.pack(side="left", padx=10)
+        Label(panel, text=name, style="Workspace").pack(anchor="w", pady=(0, 4))
+        label = self.image_labels[name] = Label(panel, style="Workspace")
+        label.pack(anchor="w")
+        self.app.make_clickable(label, lambda: ImageViewer(self.app, name, self.result.images[name]))
+        buttons = Frame(panel, style="Workspace")
+        buttons.pack(anchor="w", pady=(4, 0))
+        # Sem saída principal (decomposições), as acessórias podem ser aplicadas
+        if apply is not None and self.result.image is None:
+            button = ttk.Button(buttons, text="Aplicar", style="Workspace.TButton",
+                                command=lambda: apply(name))
+            button.pack(side="left", padx=(0, 6))
+            Tooltip(button, f"Usar {name} como entrada do próximo processo")
+        ttk.Button(buttons, text="Salvar...", style="Workspace.TButton",
+                   command=lambda: self.app.save_as(self.result.images[name], f"{self.prefix}_{name}")
+                   ).pack(side="left")
+
+    def fill(self):
+        for name, label in self.image_labels.items():
+            set_photo(label, self.result.images[name], ACCESSORY_SIZE)
+        for name, label in self.hist_labels.items():
+            set_photo(label, histogram_image(self.result.histograms[name]), 512)
+        for name, label in self.info_labels.items():
+            label.configure(text=f"{name}: {self.result.info[name]}")
+
+    def update_result(self, result: ProcessResult, prefix: str) -> bool:
+        """Troca o conteúdo sem recriar os widgets. False = a estrutura é outra."""
+        def structure(r):
+            return list(r.images), list(r.histograms), list(r.info), r.image is None
+
+        if structure(result) != structure(self.result):
+            return False
+        self.result, self.prefix = result, prefix
+        self.fill()
+        return True
 
 
 # --- Aplicação --------------------------------------------------------
@@ -319,9 +416,7 @@ class App(tk.Tk):
         self.geometry("1920x1080")   # tamanho de reserva (se não der para maximizar)
         self.maximize()
 
-        bold = font.nametofont("TkDefaultFont").copy()
-        bold.configure(weight="bold", size=bold.cget("size") + 1)
-        ttk.Style(self).configure("Title.TLabel", font=bold)
+        theme.apply_theme(self)
 
         # Estado
         self.path = None
@@ -349,16 +444,17 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.quit_app)
 
         # Barra de status, sempre visível no rodapé
-        footer = ttk.Frame(self, padding=(12, 3))
+        footer = Frame(self, padding=(10, 3), style="Header")
         footer.pack(side="bottom", fill="x")
-        ttk.Separator(self).pack(side="bottom", fill="x")
-        self.message = ttk.Label(footer)
+        self.message = Label(footer, style="Header")
         self.message.pack(side="left")
-        self.image_info = ttk.Label(footer)
+        self.image_info = Label(footer, style="Header")
         self.image_info.pack(side="right")
 
-        self.container = ttk.Frame(self, padding=12)
-        self.container.pack(fill="both", expand=True)
+        self.host = Frame(self, style="Workspace")   # onde as telas são mostradas
+        self.host.pack(fill="both", expand=True)
+        self.container = None                        # tela atual (início ou processos)
+        self.step_screen = None                      # revisão de um passo, por cima dos processos
         self.show_start()
 
     def load_icon(self):
@@ -461,11 +557,26 @@ class App(tk.Tk):
             bind(f"<Control-{key.upper()}>", command)
         for key in "zZ":
             bind(f"<Control-Shift-{key}>", self.redo)
+        # Roda do mouse (Windows/macOS usam <MouseWheel>, Linux usa Button-4/5)
+        self.bind_all("<MouseWheel>", lambda e: self.scroll(e, -1 if e.delta > 0 else 1))
+        self.bind_all("<Button-4>", lambda e: self.scroll(e, -1))
+        self.bind_all("<Button-5>", lambda e: self.scroll(e, 1))
         bind("<Control-Return>", self.apply)
         bind("<F2>", self.zoom_input)
         bind("<F3>", self.zoom_output)
         bind("<F1>", self.show_shortcuts)
         bind("<Escape>", self.leave_step)
+
+    def scroll(self, event, step: int):
+        """Rola o ScrollFrame sob o ponteiro, se houver (não atrapalha listas e sliders)."""
+        try:
+            widget = self.winfo_containing(event.x_root, event.y_root)
+        except (KeyError, tk.TclError):
+            return
+        while widget is not None and not isinstance(widget, ScrollFrame):
+            widget = widget.master
+        if widget is not None:
+            widget.canvas.yview_scroll(step, "units")
 
     def show_shortcuts(self):
         messagebox.showinfo("Atalhos de teclado", "\n".join((
@@ -520,7 +631,10 @@ class App(tk.Tk):
 
     def leave_step(self):
         if self.screen == "step":
-            self.show_menu()
+            self.screen = "menu"
+            self.step_screen.destroy()    # a tela de processos continua montada embaixo
+            self.step_screen = None
+            self.refresh_window()
 
     # --- Título, barra de status e alterações não salvas -------------
 
@@ -559,7 +673,7 @@ class App(tk.Tk):
 
     def quit_app(self):
         if self.confirm_discard():
-            self.clear()
+            self.cancel_preview()
             self.destroy()
 
     def close_image(self):
@@ -582,42 +696,71 @@ class App(tk.Tk):
     def is_gray(self) -> bool:
         return self.image.ndim == 2
 
-    def clear(self):
+    def cancel_preview(self):
         if self.preview_job is not None:
             self.after_cancel(self.preview_job)
             self.preview_job = None
-        for widget in self.container.winfo_children():
-            widget.destroy()
 
-    def top_bar(self, back_command, title, back_text="← Voltar"):
-        bar = ttk.Frame(self.container)
-        bar.pack(fill="x", pady=(0, 10))
-        ttk.Button(bar, text=back_text, command=back_command).pack(side="left")
-        ttk.Label(bar, text=title, style="Title.TLabel").pack(side="left", padx=12)
+    def new_screen(self):
+        """Começa uma tela nova, ainda invisível. A atual continua aparecendo até show_screen."""
+        self.cancel_preview()
+        self.container = Frame(self.host, style="Workspace")
+
+    def show_screen(self):
+        """Mostra a tela nova já pronta: monta atrás da antiga e só então remove a antiga."""
+        self.reveal(self.container)
+        for widget in self.host.winfo_children():
+            if widget is not self.container:
+                widget.destroy()
+        self.step_screen = None
+
+    def reveal(self, screen):
+        screen.place(relwidth=1, relheight=1)
+        screen.lower()                # atrás da tela atual
+        self.update_idletasks()       # calcula o layout e desenha, ainda coberta
+
+    def panel(self, parent, title):
+        """Painel lateral: faixa com o título e corpo. Devolve (painel, corpo)."""
+        box = Frame(parent)
+        header = Frame(box, style="Header")
+        header.pack(fill="x")
+        Label(header, text=title, padx=14, pady=6).pack(side="left")
+        body = Frame(box, padding=10)
+        body.pack(fill="both", expand=True)
+        return box, body
+
+    def document_tab(self, parent, title, close_command, tip):
+        """Barra com a aba do documento aberto e o botão de fechar."""
+        bar = Frame(parent, style="Header")
+        bar.pack(fill="x")
+        Label(bar, text=title, padx=14, pady=6).pack(side="left", fill="y")
+        close = ttk.Button(bar, text="×", style="Tab.TButton", command=close_command)
+        close.pack(side="left", fill="y")
+        Tooltip(close, tip)
         return bar
 
     def image_panel(self, parent, title, image, size):
-        frame = ttk.Frame(parent, padding=6)
-        ttk.Label(frame, text=title, style="Title.TLabel").pack()
-        photo = to_photo(image, size)
-        label = ttk.Label(frame, image=photo)
+        frame = Frame(parent, padding=6, style="Workspace")
+        Label(frame, text=title, style="Workspace").pack(anchor="w", pady=(0, 4))
+        label = Label(frame, style="Workspace")
+        set_photo(label, image, size)
         self.make_clickable(label, lambda: ImageViewer(self, title, image))
-        label.image = photo            # mantém a referência (senão o Tk apaga a imagem)
-        label.pack()
+        label.pack(anchor="w")
         return frame
 
     # --- Tela 1: início ---------------------------------------------
 
     def show_start(self):
-        self.clear()
+        self.new_screen()
         self.screen = "start"
         self.refresh_window()
         self.notify("Abra uma imagem para começar (Ctrl+O).")
-        box = ttk.Frame(self.container)
+        box = Frame(self.container, style="Workspace")
         box.place(relx=0.5, rely=0.45, anchor="center")
-        ttk.Label(box, text="Selecione uma imagem para começar",
-                  style="Title.TLabel").pack(pady=10)
-        ttk.Button(box, text="Abrir imagem...", command=self.open_file).pack()
+        Label(box, text="Nenhuma imagem aberta", style="Workspace").pack(pady=(0, 12))
+        ttk.Button(box, text="Abrir imagem...", style="Accent.TButton",
+                   command=self.open_file).pack()
+        self.show_screen()
 
     def open_file(self):
         if not self.confirm_discard():
@@ -646,23 +789,29 @@ class App(tk.Tk):
     # --- Tela 2: processos ------------------------------------------
 
     def show_menu(self):
-        self.clear()
+        self.new_screen()
         self.screen = "menu"
-        self.top_bar(self.close_image, os.path.basename(self.path), "Fechar imagem")
 
-        body = ttk.Frame(self.container)
+        # Painéis laterais e, no meio, o documento. Os vãos entre eles mostram a cor Gap.
+        body = Frame(self.container, style="Gap")
         body.pack(fill="both", expand=True)
-        left = ttk.Frame(body)
-        left.pack(side="left", fill="y")
-        history_box = ttk.LabelFrame(body, text="Histórico", padding=8)
-        history_box.pack(side="right", fill="y")
-        right = ttk.Frame(body, padding=(20, 0))
-        right.pack(side="left", fill="both", expand=True)
+        left_box, left = self.panel(body, "Processos")
+        left_box.pack(side="left", fill="y", padx=(0, 1))
+        right = Frame(body, style="Gap")
+        right.pack(side="right", fill="y", padx=(1, 0))
+        params_box, params_body = self.panel(right, "Parâmetros")
+        params_box.pack(fill="x", pady=(0, 1))
+        history_panel, history_box = self.panel(right, "Histórico")
+        history_panel.pack(fill="both", expand=True)
+        center = Frame(body, style="Workspace")
+        center.pack(side="left", fill="both", expand=True)
+        self.document_tab(center, os.path.basename(self.path), self.close_image,
+                          "Fechar imagem (Ctrl+W)")
 
         # Informações da imagem de entrada e conversão
-        self.size_label = ttk.Label(left)
+        self.size_label = Label(left)
         self.size_label.pack(anchor="w")
-        self.gray_label = ttk.Label(left)
+        self.gray_label = Label(left)
         self.gray_label.pack(anchor="w")
         self.gray_check = ttk.Checkbutton(left, text="Converter para escala de cinza",
                                           variable=self.convert_var, command=self.refresh_menu)
@@ -671,17 +820,16 @@ class App(tk.Tk):
         # Flor decorativa, reservada embaixo da lista de processos
         try:
             flower = tk.PhotoImage(file=FLOWER_PATH)
-            flower_label = ttk.Label(left, image=flower)
+            flower_label = Label(left, image=flower)
             flower_label.image = flower
             flower_label.pack(side="bottom", pady=(8, 0))
         except tk.TclError:
             pass   # sem a imagem, o menu funciona normalmente
 
         # Lista de processos
-        ttk.Label(left, text="Processos", style="Title.TLabel").pack(anchor="w", pady=(10, 4))
-        filters = ttk.Frame(left)
-        filters.pack(fill="x", pady=(0, 6))
-        ttk.Label(filters, text="Categoria:").pack(side="left", padx=(0, 6))
+        filters = Frame(left)
+        filters.pack(fill="x", pady=(4, 8))
+        Label(filters, text="Categoria").pack(side="left", padx=(0, 6))
         self.category_box = ttk.Combobox(filters, textvariable=self.category_var, state="readonly")
         self.category_box.pack(side="left", fill="x", expand=True)
         self.category_box.bind("<<ComboboxSelected>>", self.on_category)
@@ -689,7 +837,7 @@ class App(tk.Tk):
         for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.category_box.bind(event, lambda _event: "break")
 
-        list_box = ttk.Frame(left)
+        list_box = Frame(left)
         list_box.pack(fill="both", expand=True)
         self.listbox = tk.Listbox(list_box, width=34, exportselection=False, activestyle="none")
         list_scroll = ttk.Scrollbar(list_box, orient="vertical", command=self.listbox.yview)
@@ -699,55 +847,59 @@ class App(tk.Tk):
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
 
         # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
-        # então o que fica embaixo (botão Aplicar e imagens) nunca muda de posição.
-        self.params_frame = ttk.LabelFrame(right, text="Parâmetros", padding=10,
-                                           height=self.params_box_height())
+        # então o que fica embaixo (botões e histórico) nunca muda de posição.
+        self.params_frame = Frame(params_body, width=PARAMS_WIDTH,
+                                      height=self.params_box_height())
         self.params_frame.pack(fill="x")
         self.params_frame.pack_propagate(False)
-        actions = ttk.Frame(right)
-        actions.pack(fill="x", pady=8)
-        self.apply_button = ttk.Button(actions, text="Aplicar", command=self.apply)
-        self.apply_button.pack(side="left")
+        actions = Frame(params_body)
+        actions.pack(fill="x", pady=(8, 0))
+        self.apply_button = ttk.Button(actions, text="Aplicar", style="Accent.TButton",
+                                       command=self.apply)
+        self.apply_button.pack(side="right")
         Tooltip(self.apply_button, "Aplicar o processo à imagem (Ctrl+Enter)")
-        self.restore_button = ttk.Button(actions, text="Restaurar parâmetros",
-                                         command=self.restore_params)
-        self.restore_button.pack(side="left", padx=6)
+        self.restore_button = ttk.Button(actions, text="Restaurar", command=self.restore_params)
+        self.restore_button.pack(side="right", padx=6)
         Tooltip(self.restore_button, "Voltar aos valores padrão deste processo")
-        self.status = ttk.Label(actions, foreground="#b00020")   # erros da prévia
-        self.status.pack(side="left", padx=10)
 
-        view = ScrollFrame(right)
+        self.status = Label(center, style="WorkspaceError")   # erros da prévia
+        self.status.pack(side="bottom", fill="x", padx=12, pady=4)
+        view = ScrollFrame(center)
         view.pack(fill="both", expand=True)
-        main = ttk.Frame(view.inner)
+        main = Frame(view.inner, style="Workspace", padding=6)
         main.pack(anchor="nw")
 
-        self.input_panel = ttk.Frame(main, padding=6)           # entrada atual
+        self.input_panel = Frame(main, padding=6, style="Workspace")   # entrada atual
         self.input_panel.grid(row=0, column=0, sticky="n")
-        self.preview_title = ttk.Label(self.input_panel, style="Title.TLabel")
-        self.preview_title.pack()
-        self.preview = ttk.Label(self.input_panel)
+        self.preview_title = Label(self.input_panel, style="Workspace")
+        self.preview_title.pack(anchor="w", pady=(0, 4))
+        self.preview = Label(self.input_panel, style="Workspace")
         self.preview.pack()
         self.make_clickable(self.preview, self.zoom_input)
-        ttk.Button(self.input_panel, text="Ampliar (F2)", command=self.zoom_input).pack(pady=(4, 0))
+        ttk.Button(self.input_panel, text="Ampliar", style="Workspace.TButton",
+                   command=self.zoom_input).pack(anchor="w", pady=(6, 0))
 
-        self.out_panel = ttk.Frame(main, padding=6)              # prévia do resultado
+        self.out_panel = Frame(main, padding=6, style="Workspace")     # prévia
         self.out_panel.grid(row=0, column=1, sticky="n", padx=10)
-        ttk.Label(self.out_panel, text="Prévia", style="Title.TLabel").pack()
-        self.out_label = ttk.Label(self.out_panel)
+        Label(self.out_panel, text="Prévia", style="Workspace").pack(
+            anchor="w", pady=(0, 4))
+        self.out_label = Label(self.out_panel, style="Workspace")
         self.out_label.pack()
         self.make_clickable(self.out_label, self.zoom_output)
-        out_buttons = ttk.Frame(self.out_panel)
-        out_buttons.pack(pady=(4, 0))
-        ttk.Button(out_buttons, text="Ampliar (F3)", command=self.zoom_output).pack(side="left")
-        ttk.Button(out_buttons, text="Salvar prévia...",
+        out_buttons = Frame(self.out_panel, style="Workspace")
+        out_buttons.pack(anchor="w", pady=(6, 0))
+        ttk.Button(out_buttons, text="Ampliar", style="Workspace.TButton",
+                   command=self.zoom_output).pack(side="left")
+        ttk.Button(out_buttons, text="Salvar prévia...", style="Workspace.TButton",
                    command=self.save_preview).pack(side="left", padx=(6, 0))
 
         # Imagens acessórias, histogramas e métricas ficam embaixo
-        self.extras = ttk.Frame(view.inner)
+        self.extras = Frame(view.inner, style="Workspace")
         self.extras.pack(anchor="nw", fill="x")
+        self.outputs = None
 
         # Histórico
-        steps = ttk.Frame(history_box)
+        steps = Frame(history_box)
         steps.pack(fill="both", expand=True)
         self.history_list = tk.Listbox(steps, width=34, exportselection=False,
                                        activestyle="none")
@@ -758,8 +910,9 @@ class App(tk.Tk):
         scroll_x.pack(side="bottom", fill="x")
         self.history_list.pack(side="left", fill="both", expand=True)
         self.history_list.bind("<Double-Button-1>", self.view_step)
-        ttk.Label(history_box, text="Duplo clique para rever um passo").pack(anchor="w", pady=(4, 0))
-        buttons = ttk.Frame(history_box)
+        Label(history_box, text="Duplo clique para rever um passo",
+                  style="Muted").pack(anchor="w", pady=(4, 0))
+        buttons = Frame(history_box)
         buttons.pack(fill="x", pady=(8, 0))
         self.undo_button = ttk.Button(buttons, text="Desfazer", command=self.undo)
         self.undo_button.pack(side="left")
@@ -772,6 +925,7 @@ class App(tk.Tk):
         Tooltip(self.reset_button, "Descartar os passos e voltar à imagem original")
         self.params_process = None   # a caixa de parâmetros foi recriada vazia
         self.update_menu()
+        self.show_screen()
 
     def update_menu(self):
         """Atualiza a tela depois que a entrada ou o histórico mudam, sem recriá-la (não pisca)."""
@@ -786,10 +940,11 @@ class App(tk.Tk):
     def params_box_height(self) -> int:
         """Altura da caixa de parâmetros: cabe o maior número de parâmetros de qualquer processo."""
         most = max((len(p.params) for p in PROCESSES), default=1) or 1
-        probe = tk.Scale(self.container, orient="horizontal", length=320)   # a linha mais alta
-        row = probe.winfo_reqheight() + 6                                    # + pady das linhas
-        probe.destroy()
-        return most * row + 20 + 24   # linhas + padding interno + título do LabelFrame
+        label, scale = Label(self.container, text="A"), ttk.Scale(self.container)
+        row = label.winfo_reqheight() + scale.winfo_reqheight() + 2 * PARAM_PAD
+        label.destroy()
+        scale.destroy()
+        return most * row
 
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
@@ -865,34 +1020,43 @@ class App(tk.Tk):
         self.restore_button.state(["!disabled"] if has_params else ["disabled"])
 
         if self.process is None:
-            ttk.Label(self.params_frame, text="Selecione um processo na lista.").pack(anchor="w")
+            Label(self.params_frame, text="Selecione um processo na lista.").pack(anchor="w")
             self.update_preview()
             return
 
         if not self.process.params:
-            ttk.Label(self.params_frame, text="Este processo não tem parâmetros.").pack(anchor="w")
+            Label(self.params_frame, text="Este processo não tem parâmetros.").pack(anchor="w")
             self.update_preview()
             return
 
         saved = self.last_values.get(self.process.name, {})
         for p in self.process.params:
             value = saved.get(p.name, p.default)
-            row = ttk.Frame(self.params_frame)
-            row.pack(fill="x", pady=3)
+            row = Frame(self.params_frame)
+            row.pack(fill="x", pady=PARAM_PAD)
 
             if p.kind in ("int", "float"):
                 var = tk.DoubleVar(value=value)
-                ttk.Label(row, text=p.label, width=20).pack(side="left")
-                tk.Scale(row, variable=var, from_=p.min, to=p.max, resolution=p.step,
-                         orient="horizontal", length=320).pack(side="left")
+                top = Frame(row)
+                top.pack(fill="x")
+                Label(top, text=p.label).pack(side="left")
+                number = Label(top, style="Muted")
+                number.pack(side="right")
+
+                def show_value(*_, var=var, number=number):
+                    number.configure(text=f"{var.get():g}")
+
+                var.trace_add("write", show_value)
+                show_value()
+                Slider(row, p, var).pack(fill="x")
             elif p.kind == "bool":
                 var = tk.BooleanVar(value=value)
                 ttk.Checkbutton(row, text=p.label, variable=var).pack(side="left")
             elif p.kind == "choice":
                 var = tk.StringVar(value=value)
-                ttk.Label(row, text=p.label, width=20).pack(side="left")
+                Label(row, text=p.label).pack(side="left")
                 ttk.Combobox(row, textvariable=var, values=p.choices,
-                             state="readonly").pack(side="left")
+                             state="readonly").pack(side="right")
             else:
                 raise ValueError(f"Tipo de parâmetro desconhecido: {p.kind}")
 
@@ -941,9 +1105,6 @@ class App(tk.Tk):
 
     def show_preview(self, result: ProcessResult | None, error: str):
         self.status.configure(text=error)
-        for widget in self.extras.winfo_children():
-            widget.destroy()
-
         has_image = result is not None and result.image is not None
         if has_image:
             photo = to_photo(result.image, MAIN_SIZE)
@@ -959,8 +1120,18 @@ class App(tk.Tk):
         # Decomposições não têm saída principal: usam o Aplicar de cada acessória
         self.apply_button.state(["!disabled"] if has_image else ["disabled"])
 
+        prefix = self.process.name.replace(" ", "_") if self.process else ""
+        if result is not None and self.outputs is not None and self.outputs.update_result(result, prefix):
+            return                    # mesma estrutura: atualizou no lugar, sem recriar
+        old, self.outputs = self.outputs, None
         if result is not None:
-            self.render_outputs(self.extras, result, self.process.name.replace(" ", "_"))
+            self.outputs = OutputView(self, self.extras, result, prefix, self.apply_accessory)
+        if old is not None:
+            old.destroy()
+        if self.outputs is not None:
+            self.outputs.pack(anchor="w", fill="x")
+        else:
+            self.extras.configure(height=1)   # sem filhos, o Frame não encolhe sozinho
 
     def apply(self):
         """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
@@ -1051,80 +1222,40 @@ class App(tk.Tk):
 
     def show_result(self, step: Step):
         """Visualização de um passo que já está no histórico."""
-        self.clear()
         self.screen = "step"
+        screen = Frame(self.host, style="Workspace")
         result = step.result
         title = f"{step.name} (passo {self.history.index(step) + 1})"
-        bar = self.top_bar(self.show_menu, title)
-
-        save = ttk.Button(bar, text="Salvar resultado...",
+        bar = self.document_tab(screen, title, self.leave_step, "Voltar (Esc)")
+        actions = Frame(bar, style="Header", padding=(6, 3))
+        actions.pack(side="right")
+        ttk.Button(actions, text="Voltar", command=self.leave_step).pack(side="left", padx=6)
+        save = ttk.Button(actions, text="Salvar resultado...",
                           command=lambda: self.save_as(result.image, "resultado"))
-        save.pack(side="right")
+        save.pack(side="left")
         if result.image is None:
             save.state(["disabled"])
 
         if step.values:
-            ttk.Label(bar, text=describe_values(step.process, step.values)).pack(side="left", padx=12)
+            Label(bar, text=describe_values(step.process, step.values),
+                      style="Header").pack(side="left", padx=12)
 
-        content = ScrollFrame(self.container)
+        content = ScrollFrame(screen)
         content.pack(fill="both", expand=True)
         inner = content.inner
 
         # Entrada x resultado
-        main = ttk.Frame(inner)
+        main = Frame(inner, style="Workspace", padding=6)
         main.pack(anchor="w")
         source_title = "Entrada (em cinza)" if step.prev_convert else "Entrada"
         self.image_panel(main, source_title, step.source, MAIN_SIZE).pack(side="left", padx=10)
         if result.image is not None:
             self.image_panel(main, "Filtrada", result.image, MAIN_SIZE).pack(side="left", padx=10)
 
-        self.render_outputs(inner, result, step.process.name.replace(" ", "_"))
-
-    def render_outputs(self, parent, result: ProcessResult, prefix: str):
-        """Imagens acessórias (com botões de salvar), histogramas e métricas."""
-        if result.images:
-            ttk.Separator(parent).pack(fill="x", pady=(16, 6))
-            head = ttk.Frame(parent)
-            head.pack(fill="x", padx=10)
-            ttk.Label(head, text="Imagens acessórias", style="Title.TLabel").pack(side="left")
-            ttk.Button(head, text="Salvar todas...",
-                       command=lambda: self.save_all(result.images, prefix)).pack(side="left", padx=12)
-            row = ttk.Frame(parent)
-            row.pack(anchor="w")
-            # Sem saída principal (decomposições), as acessórias podem ser aplicadas
-            can_apply = self.screen == "menu" and result.image is None
-            for name, img in result.images.items():
-                panel = self.image_panel(row, name, img, ACCESSORY_SIZE)
-                panel.pack(side="left", padx=10)
-                buttons = ttk.Frame(panel)
-                buttons.pack(pady=(4, 0))
-                if can_apply:
-                    button = ttk.Button(buttons, text="Aplicar",
-                                        command=lambda n=name: self.apply_accessory(n))
-                    button.pack(side="left", padx=(0, 6))
-                    Tooltip(button, f"Usar {name} como entrada do próximo processo")
-                ttk.Button(buttons, text="Salvar...",
-                           command=lambda n=name, i=img: self.save_as(i, f"{prefix}_{n}")
-                           ).pack(side="left")
-
-        if result.histograms:
-            self.section(parent, "Histogramas")
-            row = ttk.Frame(parent)
-            row.pack(anchor="w")
-            for name, hist in result.histograms.items():
-                frame = ttk.Frame(row, padding=6)
-                frame.pack(side="left", padx=10)
-                ttk.Label(frame, text=name, style="Title.TLabel").pack()
-                histogram_canvas(frame, hist).pack()
-
-        if result.info:
-            self.section(parent, "Informações")
-            for name, value in result.info.items():
-                ttk.Label(parent, text=f"{name}: {value}").pack(anchor="w", padx=16)
-
-    def section(self, parent, title):
-        ttk.Separator(parent).pack(fill="x", pady=(16, 6))
-        ttk.Label(parent, text=title, style="Title.TLabel").pack(anchor="w", padx=10)
+        OutputView(self, inner, result, step.process.name.replace(" ", "_")).pack(anchor="w", fill="x")
+        self.reveal(screen)
+        screen.lift()
+        self.step_screen = screen
 
     # --- Salvar -------------------------------------------------------
 
