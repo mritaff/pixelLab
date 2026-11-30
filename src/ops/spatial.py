@@ -76,11 +76,15 @@ def sobel_gradient(image: np.ndarray, ksize: int = 3
 
     gx = cv2.Sobel(image, cv2.CV_64F, 1, 0, ksize=ksize)
     gy = cv2.Sobel(image, cv2.CV_64F, 0, 1, ksize=ksize)
-    magnitude = np.sqrt(gx ** 2 + gy ** 2)
+    magnitude = cv2.magnitude(gx, gy)
+
+    mag_max = float(magnitude.max())
+    limit = max(float(np.abs(gx).max()), float(np.abs(gy).max())) or 1.0
+    s = 127.5 / limit
 
     # Gx e Gy reescalados de forma simétrica, para que zero vire 128
-    limit = max(np.abs(gx).max(), np.abs(gy).max()) or 1
-    gx_display = np.rint(gx / limit * 127.5 + 127.5).astype(np.uint8)
-    gy_display = np.rint(gy / limit * 127.5 + 127.5).astype(np.uint8)
+    mag_display = cv2.convertScaleAbs(magnitude, alpha=255.0 / (mag_max or 1.0))
+    gx_display = cv2.convertScaleAbs(gx, alpha=s, beta=127.5)
+    gy_display = cv2.convertScaleAbs(gy, alpha=s, beta=127.5)
 
-    return _to_display(magnitude), gx_display, gy_display, float(magnitude.max())
+    return mag_display, gx_display, gy_display, mag_max
