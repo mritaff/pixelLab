@@ -53,6 +53,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`), entã
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
     ├── ui_test.py         # interface Tkinter de testes (categorias, prévia ao vivo, histórico)
+    ├── theme.py          # aparência: cores, fontes e estilos (todas as cores ficam aqui)
     ├── assets/
     │   └── icon.png       # ícone da janela
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
@@ -96,7 +97,7 @@ ops/  →  core/processes.py  →  interface (ui_test.py)
 | `Param` | Descreve um parâmetro ajustável: `name` (nome do argumento), `label` (texto exibido), `kind` (`"int"`, `"float"`, `"bool"`, `"choice"`), `default`, `min`, `max`, `step` e `choices`. |
 | `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`) e a `category` usada nos botões de filtro da interface. |
 
-`models.py` também define `CATEGORIES`, a tupla com as categorias exibidas como botões no topo da tela de processos (hoje: `Decomposição`, `Transformação`, `Filtros`, `Frequência` e `Ruído`). A ordem da tupla é a ordem dos botões.
+`models.py` também define `CATEGORIES`, a tupla com as categorias exibidas no dropdown e no menu Processos (hoje: `Decomposição`, `Transformação`, `Filtros`, `Frequência` e `Ruído`). A ordem da tupla é a ordem de exibição.
 
 ### 3. `core/processes.py`: registro
 
@@ -293,7 +294,7 @@ def run_equalization(image):
     )
 ```
 
-Um processo que só gera imagens acessórias (como a decomposição RGB) devolve `ProcessResult(None, images={...})`. Nesse caso o resultado não pode ser usado como nova entrada.
+Um processo que só gera imagens acessórias (como a decomposição RGB) devolve `ProcessResult(None, images={...})`. Nesse caso não há saída principal: na interface, cada imagem acessória ganha um botão **Aplicar** para ser usada como nova entrada.
 
 ### Checklist
 
@@ -319,27 +320,35 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
-   - **botões de categoria fixos no topo** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) que filtram a lista de processos;
+   - um **dropdown de categoria** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) acima da lista de processos, que filtra a lista;
    - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
-   - no centro, a caixa de **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), o botão **Aplicar** e, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
+   - no centro, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
    - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas (desenhados em `Canvas`, sem matplotlib) e as métricas;
-   - à direita, o painel **Histórico** (veja abaixo).
+   - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
 3. **Passo:** revisão de um passo do histórico (duplo clique na lista). Mostra "Entrada" e "Filtrada" lado a lado, os parâmetros usados, as saídas acessórias e o botão **Salvar resultado...**.
 
-Todas as telas têm **← Voltar**, e os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
+A **barra de menus** (Arquivo, Editar, Exibir, Processos e Ajuda) fica disponível em todas as telas, e o menu **Processos** tem um submenu por categoria. A **barra de status** no rodapé mostra a última ação e os dados da imagem. Um `*` no título indica alterações não salvas; nesse caso, abrir outra imagem, fechar ou sair pergunta antes se deve salvar.
+
+Atalhos: `Ctrl+O` abrir, `Ctrl+S` salvar, `Ctrl+W` fechar imagem, `Ctrl+Z` desfazer, `Ctrl+Y` ou `Ctrl+Shift+Z` refazer, `Ctrl+Enter` aplicar, `Esc` voltar da revisão de um passo, `F2` ampliar entrada, `F3` ampliar prévia, `F1` ajuda e `Ctrl+Q` sair.
+
+Os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
+
+### Visualização ampliada
+
+Clicar em qualquer imagem (ou usar **Ampliar**, `F2` e `F3`) abre uma janela com zoom pela roda do mouse ou `+`/`-`, arraste para mover, `0` para ajustar à janela, `1` para 100% e a leitura do pixel sob o ponteiro. As janelas da entrada e da prévia acompanham os ajustes ao vivo. Ao ampliar, usa-se vizinho mais próximo, para ver os pixels reais. O zoom não altera a imagem processada.
 
 ### Prévia ao vivo
 
 - Ao selecionar um processo, a prévia é calculada com os parâmetros atuais.
 - Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não travar ao arrastar os sliders.
 - O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia.
-- Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece em vermelho ao lado do **Aplicar**.
+- Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece embaixo da área das imagens.
 - A caixa de parâmetros tem altura fixa, calculada para o processo com mais parâmetros, para que o botão e as imagens não mudem de posição ao trocar de processo.
 
 ### Categorias
 
-- Os botões vêm de `CATEGORIES` e o filtro usa `Process.category`. A interface não conhece nenhum processo em particular.
-- Categorias sem nenhum processo válido para a imagem atual ficam **desabilitadas** (por exemplo, **Decomposição** com imagem em cinza). Se a categoria selecionada ficar sem processos, a seleção volta para **Todos**.
+- O dropdown e os submenus vêm de `CATEGORIES` e o filtro usa `Process.category`. A interface não conhece nenhum processo em particular.
+- Categorias sem nenhum processo válido para a imagem atual **não aparecem** no dropdown, e seus itens ficam desabilitados no menu **Processos** (por exemplo, **Decomposição** com imagem em cinza). Se a categoria selecionada ficar sem processos, a seleção volta para **Todos**.
 - Ao trocar de categoria, se o processo selecionado não pertencer a ela, a seleção é limpa.
 
 ### Encadeamento e histórico
@@ -355,11 +364,12 @@ No painel **Histórico**:
 - cada linha mostra o número do passo, o processo e os parâmetros usados;
 - **duplo clique** numa linha abre a tela de revisão daquele passo;
 - **Desfazer** remove o último passo e restaura a entrada anterior, incluindo o estado do checkbox de conversão para cinza;
+- **Refazer** reaplica o último passo desfeito (aplicar um passo novo limpa o refazer);
 - **Reiniciar** descarta todo o histórico e volta à imagem original (pede confirmação).
 
 Detalhes de comportamento:
 
-- Processos que só geram imagens acessórias (decomposição RGB/HSV) não têm prévia de saída e deixam o **Aplicar** desabilitado. As imagens acessórias aparecem embaixo e podem ser salvas, mas não entram no histórico.
+- Processos que só geram imagens acessórias (decomposição RGB/HSV) não têm prévia de saída e deixam o **Aplicar** principal desabilitado. Cada imagem acessória tem seu próprio **Aplicar**, que a coloca no histórico (por exemplo, "Decomposição RGB: R") e a torna a entrada atual.
 - A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
 - Ao confirmar um passo, o checkbox de conversão para cinza é desmarcado, pois o resultado já é a nova base.
 
@@ -367,7 +377,7 @@ Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâ
 
 **Limitações conhecidas:**
 
-- Não há **refazer**, e o desfazer só remove o último passo.
+- Desfazer e refazer andam um passo por vez.
 - O histórico vive só na sessão e não pode ser salvo nem reaplicado em outra imagem.
 - Cada passo guarda suas imagens em memória, então imagens grandes com muitos passos consomem bastante RAM.
 - A prévia roda na thread da interface: um processo lento trava a janela enquanto calcula.

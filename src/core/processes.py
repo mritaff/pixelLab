@@ -129,8 +129,25 @@ def run_adaptive_median(image, max_ksize):
 
 # --- módulo "frequency" ------------------------------------------------------
 
+# (imagem, F, |F|) da última imagem processada. Ao mexer nos sliders só H muda,
+# então a FFT direta da imagem é reaproveitada.
+_spectrum_cache: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+
+
+def _image_spectrum(image):
+    global _spectrum_cache
+    cached = _spectrum_cache
+    if cached is not None and cached[0].shape == image.shape and np.array_equal(cached[0], image):
+        return cached[1], cached[2]
+    spectrum = frequency.image_spectrum(image)
+    magnitude = frequency.spectrum_magnitude(spectrum)
+    _spectrum_cache = (image.copy(), spectrum, magnitude)
+    return spectrum, magnitude
+
+
 def _frequency_result(image, transfer, highpass):
-    filtered, magnitude = frequency.apply_transfer(image, transfer)
+    spectrum, magnitude = _image_spectrum(image)
+    filtered = frequency.filter_spectrum(spectrum, transfer, image.shape)
     images = {
         "Espectro da entrada": frequency.spectrum_display(magnitude, image.shape),
         "Filtro H": frequency.transfer_display(transfer, image.shape),
@@ -142,12 +159,12 @@ def _frequency_result(image, transfer, highpass):
 
 
 def _run_gaussian_frequency(image, d0, highpass):
-    transfer = frequency.gaussian_transfer(frequency.distance_grid(image.shape), d0, highpass)
+    transfer = frequency.gaussian_transfer(image.shape, d0, highpass)
     return _frequency_result(image, transfer, highpass)
 
 
 def _run_butterworth(image, d0, order, highpass):
-    transfer = frequency.butterworth_transfer(frequency.distance_grid(image.shape), d0, order, highpass)
+    transfer = frequency.butterworth_transfer(image.shape, d0, order, highpass)
     return _frequency_result(image, transfer, highpass)
 
 

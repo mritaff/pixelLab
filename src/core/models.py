@@ -33,7 +33,7 @@ class Param:
     choices: list[str] = field(default_factory=list)
 
 
-# Categorias exibidas como botões no topo da tela de processos
+# Categorias exibidas no menu Processos e no dropdown da tela de processos
 CATEGORIES = ("Decomposição", "Transformação", "Filtros", "Frequência", "Ruído")
 
 
