@@ -37,21 +37,6 @@ def _to_display(values: np.ndarray) -> np.ndarray:
     """Reescala valores reais (podem ser negativos) para [0, 255] por min-máx, para exibição."""
     return cv2.normalize(values, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
 
-
-def laplacian_kernel(ksize: int = 3) -> np.ndarray:
-    """
-    Kernel Laplaciano ksize x ksize: todos os coeficientes 1 e o centro 1 − ksize².
-    Com ksize = 3 é o kernel de 8 vizinhos do Gonzalez:
-        [[1,  1, 1],
-         [1, -8, 1],
-         [1,  1, 1]]
-    A soma é zero, então regiões de intensidade constante têm resposta nula.
-    """
-    kernel = np.ones((ksize, ksize), dtype=np.float64)
-    kernel[ksize // 2, ksize // 2] = 1 - ksize * ksize
-    return kernel
-
-
 def laplacian_enhance(image: np.ndarray, ksize: int = 3,
                       weight: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """
@@ -63,9 +48,16 @@ def laplacian_enhance(image: np.ndarray, ksize: int = 3,
 
     Retorna (imagem realçada, Laplaciano ajustado para exibição em [0, 255]).
     """
-    kernel = laplacian_kernel(ksize) * 8 / (ksize * ksize - 1)
-    lap = cv2.filter2D(image.astype(np.float64), -1, kernel)
-    enhanced = np.clip(np.rint(image - weight * lap), 0, 255).astype(np.uint8)
+    k2 = ksize * ksize
+    c = weight * 8 / (k2 - 1)
+
+    box = cv2.boxFilter(image, cv2.CV_32F, (ksize, ksize), normalize=False, borderType=cv2.BORDER_REFLECT_101)
+    img32 = image.astype(np.float32)
+    
+    enhanced = cv2.addWeighted(img32, 1 + c * k2, box, -c, 0, dtype=cv2.CV_8U)
+
+    lap = (box - k2 * img32) * (8 / (k2 - 1))
+    
     return enhanced, _to_display(lap)
 
 
