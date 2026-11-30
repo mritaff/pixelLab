@@ -37,8 +37,6 @@ def _to_display(values: np.ndarray) -> np.ndarray:
     """Reescala valores reais (podem ser negativos) para [0, 255] por min-máx, para exibição."""
     return cv2.normalize(values, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
 
-
-
 def laplacian_enhance(image: np.ndarray, ksize: int = 3,
                       weight: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """
