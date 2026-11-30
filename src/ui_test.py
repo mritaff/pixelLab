@@ -30,6 +30,7 @@ from core.processes import PROCESSES, available_processes
 
 APP_NAME = "PixelLab"
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
+FLOWER_PATH = os.path.join(os.path.dirname(ICON_PATH), "flower.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
@@ -276,6 +277,15 @@ class App(tk.Tk):
         check.pack(anchor="w", pady=6)
         if original_gray:
             check.state(["disabled"])
+
+        # Flor decorativa, reservada embaixo da lista de processos
+        try:
+            flower = tk.PhotoImage(file=FLOWER_PATH)
+            flower_label = ttk.Label(left, image=flower)
+            flower_label.image = flower
+            flower_label.pack(side="bottom", pady=(8, 0))
+        except tk.TclError:
+            pass   # sem a imagem, o menu funciona normalmente
 
         # Lista de processos
         ttk.Label(left, text="Processos", style="Title.TLabel").pack(anchor="w", pady=(10, 4))
