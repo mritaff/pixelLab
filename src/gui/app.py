@@ -1205,7 +1205,7 @@ class App(tk.Tk):
             return
         fits = self.process_left.winfo_height() >= 580
         if fits and not self.flower_label.winfo_manager():
-            self.flower_label.pack(side="bottom", pady=(8, 0))
+            self.flower_label.pack(side="bottom", pady=(8, 0), before=self.size_label)
         elif not fits and self.flower_label.winfo_manager():
             self.flower_label.pack_forget()
 
