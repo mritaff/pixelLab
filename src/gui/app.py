@@ -1027,12 +1027,31 @@ class App(tk.Tk):
 
     def params_box_height(self) -> int:
         """Altura da caixa de parâmetros: cabe o maior número de parâmetros de qualquer processo."""
-        most = max((len(p.params) for p in PROCESSES), default=1) or 1
-        label, scale = Label(self.container, text="A"), ttk.Scale(self.container)
-        row = label.winfo_reqheight() + scale.winfo_reqheight() + 2 * PARAM_PAD
-        label.destroy()
-        scale.destroy()
-        return most * row
+        label = Label(self.container, text="A")
+        entry = ttk.Entry(self.container, style="Numeric.TEntry")
+        scale = ttk.Scale(self.container)
+        checkbox = ttk.Checkbutton(self.container)
+        choice = ttk.Combobox(self.container)
+        label_height = label.winfo_reqheight()
+        entry_height = entry.winfo_reqheight()
+        scale_height = scale.winfo_reqheight()
+        checkbox_height = checkbox.winfo_reqheight()
+        choice_height = choice.winfo_reqheight()
+        for widget in (label, entry, scale, checkbox, choice):
+            widget.destroy()
+
+        heights = []
+        for process in PROCESSES:
+            height = 0
+            for param in process.params:
+                if param.kind in ("int", "float"):
+                    height += max(label_height, entry_height) + scale_height + 2 * PARAM_PAD
+                elif param.kind == "bool":
+                    height += checkbox_height + 2 * PARAM_PAD
+                elif param.kind == "choice":
+                    height += max(label_height, choice_height) + 2 * PARAM_PAD
+            heights.append(height)
+        return max(heights, default=0) + 8
 
     def refresh_menu(self):
         """Atualiza prévia e lista (chamado também ao marcar/desmarcar a conversão)."""
