@@ -46,6 +46,7 @@ class Process:
     gray: bool = True    # disponível para imagem em cinza
     color: bool = True   # disponível para imagem colorida
     category: str = ""   # uma das CATEGORIES (preenchida em processes.py)
+    description: str = ""
 
     def available_for(self, is_gray: bool) -> bool:
         return self.gray if is_gray else self.color

@@ -293,6 +293,35 @@ PROCESSES = [
     ),
 ]
 
+_DESCRIPTIONS = {
+    "Decomposição HSV": "Converte a imagem para HSV e exibe matiz, saturação e valor como imagens em cinza.",
+    "Decomposição RGB": "Separa a imagem BGR em três imagens em cinza, uma para cada canal R, G e B.",
+    "Equalização de histograma": "Redistribui as intensidades pela CDF: s = round(255·CDF(r)); exibe histogramas e médias antes e depois.",
+    "Fatiamento por intensidade": "Destaca intensidades no intervalo [A, B]; preserva ou zera o fundo conforme a opção.",
+    "Limiarização": "Binariza a imagem: valores acima de k viram 255 e os demais viram 0.",
+    "Transformação de potência": "Aplica s = c·r^γ, com r normalizado; γ < 1 clareia e γ > 1 escurece.",
+    "Transformação logarítmica": "Aplica s = c·log(1 + r), expandindo tons escuros e comprimindo os claros.",
+    "Gradiente de Sobel": "Calcula Gx e Gy e exibe a magnitude M = √(Gx² + Gy²), que destaca bordas.",
+    "Máscara de aguçamento": "Realça detalhes com g = f + w·(f − suavizada); pesos altos podem gerar halos e amplificar ruído.",
+    "Máximo": "Substitui cada pixel pelo maior valor da vizinhança, expandindo regiões claras.",
+    "Média gaussiana": "Suaviza a imagem com média ponderada por uma gaussiana; sigma = 0 escolhe o valor automaticamente.",
+    "Mediana": "Substitui cada pixel pela mediana da vizinhança, reduzindo ruído impulsivo e preservando bordas.",
+    "Mediana adaptativa": "Aumenta a janela até a mediana deixar de ser um impulso; janelas maiores tratam mais ruído sal e pimenta.",
+    "Mínimo": "Substitui cada pixel pelo menor valor da vizinhança, escurecendo e reduzindo regiões claras.",
+    "Realce por Laplaciano": "Realça detalhes com g = f − c·∇²f; também exibe o Laplaciano ajustado por min-máx.",
+    "Passa-alta Butterworth": "Aplica H = 1 − 1/(1 + (D/D0)^(2n)); preserva bordas e detalhes, com transição controlada por n.",
+    "Passa-alta gaussiano": "Aplica H = 1 − exp(−D²/(2D0²)); realça bordas e detalhes com transição suave.",
+    "Passa-baixa Butterworth": "Aplica H = 1/(1 + (D/D0)^(2n)); suaviza a imagem e a ordem n controla a nitidez do corte.",
+    "Passa-baixa gaussiano": "Aplica H = exp(−D²/(2D0²)); suaviza sem ringing, com D0 controlando a frequência de corte.",
+    "Ruído gaussiano": "Soma ruído N(μ, σ²) aos pixels e satura o resultado entre 0 e 255.",
+    "Ruído sal": "Substitui aleatoriamente uma fração definida pela densidade por pixels brancos (255).",
+    "Ruído pimenta": "Substitui aleatoriamente uma fração definida pela densidade por pixels pretos (0).",
+    "Ruído sal e pimenta": "Substitui pixels por branco ou preto; densidade controla quantos e proporção de sal divide os dois tipos.",
+}
+
+for _process in PROCESSES:
+    _process.description = _DESCRIPTIONS[_process.name]
+
 
 def available_processes(is_gray: bool) -> list[Process]:
     return [p for p in PROCESSES if p.available_for(is_gray)]

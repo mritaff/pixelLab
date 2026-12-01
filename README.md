@@ -369,7 +369,7 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
    - um **dropdown de categoria** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) acima da lista de processos, que filtra a lista;
-   - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos) e a lista de processos;
+   - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos), a lista de processos e a descrição do processo selecionado;
    - no centro, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
    - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas fornecidos pelo processo e as métricas;
    - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
@@ -384,6 +384,8 @@ Os valores dos parâmetros de cada processo são lembrados. As imagens são redu
 O menu **Exibir → Mostrar histogramas** (desligado por padrão) mostra, abaixo das imagens, os histogramas da entrada atual e da prévia. Imagens cinza usam barras; imagens coloridas mostram as curvas B, G e R sobrepostas. Esses histogramas são calculados em segundo plano e não substituem os histogramas extras de processos como a equalização.
 
 A aparência (cores, fontes, sliders, checkboxes) fica toda em `theme.py`. Os `Frame` e `Label` do tema são do `tk`, e não do `ttk`, para a janela já nascer com a cor certa e a tela não piscar.
+
+As descrições dos processos ocupam uma área de altura reservada para que a lista e os controles não mudem de posição ao trocar a seleção. A flor decorativa é ocultada quando a altura do painel não permite exibi-la.
 
 ### Visualização ampliada
 

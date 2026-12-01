@@ -865,13 +865,16 @@ class App(tk.Tk):
         self.gray_check.pack(anchor="w", pady=6)
 
         # Flor decorativa, reservada embaixo da lista de processos
+        self.process_left = left
+        self.flower_label = None
         try:
             flower = tk.PhotoImage(file=FLOWER_PATH)
-            flower_label = Label(left, image=flower)
-            flower_label.image = flower
-            flower_label.pack(side="bottom", pady=(8, 0))
+            self.flower_label = Label(left, image=flower)
+            self.flower_label.image = flower
+            self.flower_label.pack(side="bottom", pady=(8, 0))
         except tk.TclError:
             pass   # sem a imagem, o menu funciona normalmente
+        left.bind("<Configure>", self.update_flower_visibility, add="+")
 
         # Lista de processos
         filters = Frame(left)
@@ -892,6 +895,9 @@ class App(tk.Tk):
         list_scroll.pack(side="right", fill="y")
         self.listbox.pack(side="left", fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
+        self.description_label = Label(
+            left, text="", style="Muted", wraplength=230, height=4, justify="left")
+        self.description_label.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
 
         # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
         # então o que fica embaixo (botões e histórico) nunca muda de posição.
@@ -1106,6 +1112,9 @@ class App(tk.Tk):
             self.build_params()
 
     def build_params(self):
+        if hasattr(self, "description_label"):
+            self.description_label.configure(
+                text=self.process.description if self.process is not None else "")
         if self.process is not None and self.process is self.params_process:
             self.update_preview()   # mesmo processo: mantém os controles
             return
@@ -1167,6 +1176,15 @@ class App(tk.Tk):
             self.param_vars[p.name] = (p, var)
 
         self.update_preview()
+
+    def update_flower_visibility(self, _event=None):
+        if self.flower_label is None:
+            return
+        fits = self.process_left.winfo_height() >= 580
+        if fits and not self.flower_label.winfo_manager():
+            self.flower_label.pack(side="bottom", pady=(8, 0))
+        elif not fits and self.flower_label.winfo_manager():
+            self.flower_label.pack_forget()
 
     def commit_numeric(self, param, var, field, event=None):
         """Valida, limita e ajusta o valor digitado ao passo do parâmetro."""
