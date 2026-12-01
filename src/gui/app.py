@@ -1286,7 +1286,12 @@ class App(tk.Tk):
             self.update_viewer("output", result.image)
             self.out_panel.grid()
         else:
-            self.out_panel.grid_remove()
+            self.out_panel.grid()
+            placeholder = ("Selecione um processo para ver a prévia."
+                           if self.process is None else
+                           "Este processo não gera prévia principal.")
+            self.out_label.configure(image="", text=placeholder)
+            self.out_label.image = None
             viewer = self.viewers.pop("output", None)   # não há prévia: fecha a ampliação
             if viewer is not None and viewer.winfo_exists():
                 viewer.destroy()
