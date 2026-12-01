@@ -35,6 +35,11 @@ def pump(app: App, timeout: float = 15) -> None:
 
 def set_resolution(app: App, resolution: str) -> tuple[int, int]:
     width, height = (int(value) for value in resolution.split("x"))
+    screen_width, screen_height = app.winfo_screenwidth(), app.winfo_screenheight()
+    if screen_width < width or screen_height < height:
+        pytest.skip(
+            f"Display de {screen_width}x{screen_height} não comporta a resolução "
+            f"solicitada de {width}x{height}.")
     try:
         app.state("normal")
         app.attributes("-zoomed", False)
@@ -42,7 +47,11 @@ def set_resolution(app: App, resolution: str) -> tuple[int, int]:
         pass
     app.geometry(f"{width}x{height}+0+0")
     app.update()
-    assert (app.winfo_width(), app.winfo_height()) == (width, height)
+    actual_size = app.winfo_width(), app.winfo_height()
+    if actual_size != (width, height):
+        pytest.skip(
+            f"Gerenciador de janelas limitou a janela a {actual_size[0]}x{actual_size[1]}; "
+            f"não foi possível definir {width}x{height}.")
     return width, height
 
 

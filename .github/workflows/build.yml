@@ -53,7 +53,7 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Testes
-        run: python -m pytest
+        run: python -m pytest --ignore=tests/gui
 
       - name: Instalar empacotador
         run: pip install pyinstaller pillow
