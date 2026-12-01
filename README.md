@@ -69,7 +69,7 @@ scripts/test_gui.sh                 # 1920x1080x24
 scripts/test_gui.sh 1366x768x24
 ```
 
-**Executáveis Windows:** o workflow `.github/workflows/build.yml` roda os testes, compila e valida as duas variantes ao publicar uma tag `v*` ou ao iniciar `workflow_dispatch`. O `PixelLab.exe` único é mais simples de distribuir; `PixelLab-pasta.zip` contém a versão em pasta (`onedir`), que abre mais rápido. Os dois ficam disponíveis em **Releases**. Para compilar localmente no Windows:
+**Executáveis:** o workflow `.github/workflows/build.yml` roda os testes e compila os executáveis Windows e Linux. Em tags `v*`, publica `PixelLab.exe` (mais simples de distribuir), `PixelLab-pasta.zip` (abre mais rápido) e `PixelLab-linux`. O build Windows também pode ser iniciado por `workflow_dispatch`. Para compilar localmente no Windows:
 
 ```powershell
 python -m pip install -r requirements-dev.txt pyinstaller pillow
