@@ -9,5 +9,6 @@ build-onedir/
 .venv/
 .pytest_cache/
 tests/.pytest-work/
+artifacts/screenshots/
 .idea/
 .vscode/

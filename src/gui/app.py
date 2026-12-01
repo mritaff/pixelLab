@@ -411,10 +411,16 @@ class OutputView(Frame):
                    ).pack(side="left")
 
     def fill(self):
+        image_count = max(1, len(self.result.images))
+        available_width = self.app.center.winfo_width()
+        image_size = min(
+            ACCESSORY_SIZE, max(120, (available_width - 32 * image_count) // image_count))
         for name, label in self.image_labels.items():
-            set_photo(label, self.result.images[name], ACCESSORY_SIZE)
+            set_photo(label, self.result.images[name], image_size)
+        chart_width = min(512, max(160, (available_width - 100) // 2))
         for name, label in self.hist_labels.items():
-            set_photo(label, histogram_image(self.result.histograms[name]), 512)
+            chart = histogram_image(self.result.histograms[name], width=chart_width)
+            set_photo(label, chart, chart_width)
         for name, label in self.info_labels.items():
             label.configure(text=f"{name}: {self.result.info[name]}")
 
@@ -475,6 +481,7 @@ class App(tk.Tk):
         self.histogram_generation = 0
         self.histogram_poll_job = None
         self.histogram_future = None
+        self.current_histograms = None
 
         self.build_menu_bar()
         self.bind_shortcuts()
@@ -493,6 +500,21 @@ class App(tk.Tk):
         self.container = None                        # tela atual (início ou processos)
         self.step_screen = None                      # revisão de um passo, por cima dos processos
         self.show_start()
+
+    def destroy(self):
+        if self.runner is not None:
+            self.runner.cancel()
+        for name in ("preview_job", "main_resize_job", "histogram_poll_job"):
+            job = getattr(self, name, None)
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, name, None)
+        if self.histogram_executor is not None:
+            self.histogram_executor.shutdown(wait=False, cancel_futures=True)
+        super().destroy()
 
     def load_icon(self):
         """Ícone da janela e da barra de tarefas (assets/icon.png). Sem o arquivo, usa o padrão."""
@@ -1370,10 +1392,12 @@ class App(tk.Tk):
             if self.histogram_future is not None:
                 self.histogram_future.cancel()
                 self.histogram_future = None
+            self.current_histograms = None
             self.histogram_frame.pack_forget()
             return
 
         self.histogram_frame.pack(before=self.extras, anchor="nw", fill="x")
+        self.current_histograms = None
         image = self.image
         output = (self.preview_result.image if self.preview_result is not None
                   and self.preview_result.image is not None else None)
@@ -1394,15 +1418,19 @@ class App(tk.Tk):
             input_hist, preview_hist = future.result()
         except Exception:
             return
+        self.current_histograms = (input_hist, preview_hist)
+        self.display_histograms(input_hist, preview_hist)
 
+    def display_histograms(self, input_hist, preview_hist):
+        chart_width = min(512, max(160, (self.center.winfo_width() - 100) // 2))
         def display(label, histograms):
             if histograms is None:
                 label.configure(image="", text="Sem prévia")
                 label.image = None
                 return
-            chart = (histogram_image(histograms[0]) if len(histograms) == 1
-                     else channel_histogram_image(histograms))
-            photo = to_photo(chart, 512)
+            chart = (histogram_image(histograms[0], width=chart_width) if len(histograms) == 1
+                     else channel_histogram_image(histograms, width=chart_width))
+            photo = to_photo(chart, chart_width)
             label.configure(image=photo, text="")
             label.image = photo
 
@@ -1428,6 +1456,10 @@ class App(tk.Tk):
         set_photo(self.preview, self.image, self.main_size)
         if self.preview_result is not None and self.preview_result.image is not None:
             set_photo(self.out_label, self.preview_result.image, self.main_size)
+        if self.outputs is not None:
+            self.outputs.fill()
+        if self.current_histograms is not None:
+            self.display_histograms(*self.current_histograms)
 
     def apply(self):
         """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
