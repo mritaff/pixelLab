@@ -1159,7 +1159,7 @@ class App(tk.Tk):
                     lambda *_args, source=var, target=number_var:
                     target.set(f"{source.get():g}"),
                 )
-                number.bind("<Return>", lambda event, p=p, var=var, field=number_var:
+                number.bind("<KeyPress-Return>", lambda event, p=p, var=var, field=number_var:
                             self.commit_numeric(p, var, field, event))
                 number.bind("<FocusOut>", lambda event, p=p, var=var, field=number_var:
                             self.commit_numeric(p, var, field, event))
