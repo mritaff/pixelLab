@@ -926,7 +926,7 @@ class App(tk.Tk):
         self.runner = BackgroundRunner(LoadingOverlay(view))
         self.pending_key = None
         self.preview_waiters = []
-        main = Frame(view.inner, style="Workspace", padding=6)
+        main = Frame(view.inner, style="Workspace", padding=3)
         main.pack(anchor="nw")
 
         self.original_panel = Frame(main, padding=3, style="Workspace")
