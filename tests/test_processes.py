@@ -84,6 +84,20 @@ def test_threshold_and_equalization_properties():
     assert equalized.dtype == np.uint8
 
 
+def test_channel_histograms_cover_gray_and_bgr_pixels():
+    gray = np.array([[0, 0, 255], [128, 128, 255]], dtype=np.uint8)
+    gray_hist = intensity.channel_histograms(gray)
+    assert gray_hist.shape == (1, 256)
+    assert gray_hist.sum() == gray.size
+    assert gray_hist[0, 0] == 2 and gray_hist[0, 255] == 2
+
+    color = np.stack((gray, np.full_like(gray, 10), np.full_like(gray, 20)), axis=2)
+    color_hist = intensity.channel_histograms(color)
+    assert color_hist.shape == (3, 256)
+    np.testing.assert_array_equal(color_hist.sum(axis=1), np.full(3, gray.size))
+    assert color_hist[1, 10] == gray.size and color_hist[2, 20] == gray.size
+
+
 def test_zero_weight_filters_are_identity():
     image = np.random.default_rng(42).integers(0, 256, (48, 64), dtype=np.uint8)
     enhanced, _ = spatial.laplacian_enhance(image, ksize=3, weight=0)
