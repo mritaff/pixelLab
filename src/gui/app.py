@@ -31,6 +31,7 @@ from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.paths import resource_path
 from core.processes import PROCESSES
+from gui.logic import history_label, main_image_size, snap_to_step, unavailable_reason
 from gui.loading import BackgroundRunner, LoadingOverlay
 
 APP_NAME = "PixelLab"
@@ -1149,16 +1150,11 @@ class App(tk.Tk):
         selection = self.listbox.curselection()
         if selection:
             process = self.listed_processes[selection[0]]
-            if not process.available_for(self.is_gray):
+            reason = unavailable_reason(process, self.is_gray)
+            if reason is not None:
                 self.listbox.selection_clear(0, "end")
                 if self.process in self.available:
                     self.listbox.selection_set(self.listed_processes.index(self.process))
-                reason = (
-                    "disponível apenas para imagens em escala de cinza "
-                    "(marque 'Converter para escala de cinza')"
-                    if not process.color else
-                    "disponível apenas para imagens coloridas"
-                )
                 self.notify(f"{process.name}: {reason}.")
                 return
             self.process = process
@@ -1246,17 +1242,7 @@ class App(tk.Tk):
 
     def commit_numeric(self, param, var, field, event=None):
         """Valida, limita e ajusta o valor digitado ao passo do parâmetro."""
-        try:
-            value = float(field.get().strip())
-            if not np.isfinite(value):
-                raise ValueError
-            steps = round((value - param.min) / param.step)
-            value = min(max(round(param.min + steps * param.step, 9), param.min), param.max)
-        except (ValueError, ZeroDivisionError):
-            value = var.get()
-
-        if param.kind == "int":
-            value = int(round(value))
+        value = snap_to_step(field.get(), param, var.get())
         var.set(value)
         field.set(f"{value:g}")
         return "break" if event is not None and getattr(event, "keysym", None) == "Return" else None
@@ -1436,10 +1422,8 @@ class App(tk.Tk):
             return
         panels = max(1, sum(panel.winfo_ismapped() for panel in (
             self.original_panel, self.input_panel, self.out_panel)))
-        available = max(self.center.winfo_width() - 48, 0)
-        size_w = min(max(int(available / panels), MIN_MAIN_SIZE), 640)
-        size_h = min(max(int(self.center.winfo_height() * 0.5), MIN_MAIN_SIZE), 640)
-        self.main_size = min(size_w, size_h)
+        self.main_size = main_image_size(
+            self.center.winfo_width(), self.center.winfo_height(), panels)
         set_photo(self.original_label, self.original, self.main_size)
         set_photo(self.preview, self.image, self.main_size)
         if self.preview_result is not None and self.preview_result.image is not None:
@@ -1480,10 +1464,8 @@ class App(tk.Tk):
     def refresh_history(self):
         self.history_list.delete(0, "end")
         for i, step in enumerate(self.history, 1):
-            text = f"{i}. {step.name}"
-            if step.values:
-                text += f"  ({describe_values(step.process, step.values)})"
-            self.history_list.insert("end", text)
+            params_text = describe_values(step.process, step.values) if step.values else ""
+            self.history_list.insert("end", history_label(i, step.name, params_text))
         state = ["!disabled"] if self.history else ["disabled"]
         self.undo_button.state(state)
         self.redo_button.state(["!disabled"] if self.redo_stack else ["disabled"])
