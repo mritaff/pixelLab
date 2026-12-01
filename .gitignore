@@ -10,5 +10,6 @@ build-onedir/
 .pytest_cache/
 tests/.pytest-work/
 artifacts/screenshots/
+revisao.txt
 .idea/
 .vscode/
