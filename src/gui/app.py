@@ -1398,9 +1398,12 @@ class App(tk.Tk):
         self.main_resize_job = None
         if self.screen != "menu" or not self.original_label.winfo_exists():
             return
-        panels = 3 if self.history else 2
+        panels = max(1, sum(panel.winfo_ismapped() for panel in (
+            self.original_panel, self.input_panel, self.out_panel)))
         available = max(self.center.winfo_width() - 48, 0)
-        self.main_size = min(max(int(available / panels), 260), 640)
+        size_w = min(max(int(available / panels), 200), 640)
+        size_h = min(max(int(self.center.winfo_height() * 0.5), 200), 640)
+        self.main_size = min(size_w, size_h)
         set_photo(self.original_label, self.original, self.main_size)
         set_photo(self.preview, self.image, self.main_size)
         if self.preview_result is not None and self.preview_result.image is not None:
