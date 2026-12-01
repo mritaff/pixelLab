@@ -5,6 +5,8 @@ Cada função run_* adapta uma função de processamento ao formato
 ProcessResult. Para adicionar um processo, escreva o run_* e
 acrescente um Process na lista PROCESSES.
 """
+import threading
+
 import numpy as np
 
 from ops import color
@@ -132,17 +134,19 @@ def run_adaptive_median(image, max_ksize):
 # (imagem, F, |F|) da última imagem processada. Ao mexer nos sliders só H muda,
 # então a FFT direta da imagem é reaproveitada.
 _spectrum_cache: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+_spectrum_lock = threading.Lock()
 
 
 def _image_spectrum(image):
     global _spectrum_cache
-    cached = _spectrum_cache
-    if cached is not None and cached[0].shape == image.shape and np.array_equal(cached[0], image):
-        return cached[1], cached[2]
-    spectrum = frequency.image_spectrum(image)
-    magnitude = frequency.spectrum_magnitude(spectrum)
-    _spectrum_cache = (image.copy(), spectrum, magnitude)
-    return spectrum, magnitude
+    with _spectrum_lock:  # prévias antigas e atuais podem acessar o cache simultaneamente
+        cached = _spectrum_cache
+        if cached is not None and cached[0].shape == image.shape and np.array_equal(cached[0], image):
+            return cached[1], cached[2]
+        spectrum = frequency.image_spectrum(image)
+        magnitude = frequency.spectrum_magnitude(spectrum)
+        _spectrum_cache = (image.copy(), spectrum, magnitude)
+        return spectrum, magnitude
 
 
 def _frequency_result(image, transfer, highpass):
