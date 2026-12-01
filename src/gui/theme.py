@@ -124,6 +124,8 @@ def apply_theme(root: tk.Tk):
               background=[("active", HOVER), ("readonly", FIELD)],
               selectbackground=[("readonly", FIELD)], selectforeground=[("readonly", TEXT)],
               bordercolor=[("focus", MUTED)])
+    style.configure("Numeric.TEntry", fieldbackground=FIELD, foreground=TEXT,
+                    insertcolor=TEXT, padding=(5, 2))
 
     # Barras de rolagem finas e sem setas
     for side, sticky in (("Vertical", "ns"), ("Horizontal", "ew")):

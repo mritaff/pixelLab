@@ -1075,17 +1075,22 @@ class App(tk.Tk):
 
             if p.kind in ("int", "float"):
                 var = tk.DoubleVar(value=value)
+                number_var = tk.StringVar(value=f"{float(value):g}")
                 top = Frame(row)
                 top.pack(fill="x")
                 Label(top, text=p.label).pack(side="left")
-                number = Label(top, style="Muted")
+                number = ttk.Entry(top, textvariable=number_var, width=8, justify="right",
+                                   style="Numeric.TEntry")
                 number.pack(side="right")
-
-                def show_value(*_, var=var, number=number):
-                    number.configure(text=f"{var.get():g}")
-
-                var.trace_add("write", show_value)
-                show_value()
+                var.trace_add(
+                    "write",
+                    lambda *_args, source=var, target=number_var:
+                    target.set(f"{source.get():g}"),
+                )
+                number.bind("<Return>", lambda event, p=p, var=var, field=number_var:
+                            self.commit_numeric(p, var, field, event))
+                number.bind("<FocusOut>", lambda event, p=p, var=var, field=number_var:
+                            self.commit_numeric(p, var, field, event))
                 Slider(row, p, var).pack(fill="x")
             elif p.kind == "bool":
                 var = tk.BooleanVar(value=value)
@@ -1102,6 +1107,23 @@ class App(tk.Tk):
             self.param_vars[p.name] = (p, var)
 
         self.update_preview()
+
+    def commit_numeric(self, param, var, field, event=None):
+        """Valida, limita e ajusta o valor digitado ao passo do parâmetro."""
+        try:
+            value = float(field.get().strip())
+            if not np.isfinite(value):
+                raise ValueError
+            steps = round((value - param.min) / param.step)
+            value = min(max(round(param.min + steps * param.step, 9), param.min), param.max)
+        except (ValueError, ZeroDivisionError):
+            value = var.get()
+
+        if param.kind == "int":
+            value = int(round(value))
+        var.set(value)
+        field.set(f"{value:g}")
+        return "break" if event is not None and getattr(event, "keysym", None) == "Return" else None
 
     def get_values(self) -> dict:
         values = {}
