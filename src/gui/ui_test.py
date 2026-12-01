@@ -27,12 +27,13 @@ from gui.theme import Frame, Label
 from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
+from core.paths import resource_path
 from core.processes import PROCESSES, available_processes
 from gui.loading import BackgroundRunner, LoadingOverlay
 
 APP_NAME = "PixelLab"
-ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "icon.png")
-FLOWER_PATH = os.path.join(os.path.dirname(ICON_PATH), "flower.png")
+ICON_PATH = resource_path("assets/icon.png")
+FLOWER_PATH = resource_path("assets/flower.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
