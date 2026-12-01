@@ -35,7 +35,12 @@ def unsharp_mask(image: np.ndarray, weight: float = 0.5, ksize: int = 5, sigma: 
 
 def _to_display(values: np.ndarray) -> np.ndarray:
     """Reescala valores reais (podem ser negativos) para [0, 255] por min-máx, para exibição."""
-    return cv2.normalize(values, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    minimum = float(values.min())
+    span = float(np.ptp(values))
+    if span == 0:
+        return np.zeros(values.shape, dtype=np.uint8)
+    scaled = (values - minimum) * (255.0 / span)
+    return np.clip(np.rint(scaled), 0, 255).astype(np.uint8)
 
 def laplacian_enhance(image: np.ndarray, ksize: int = 3,
                       weight: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
