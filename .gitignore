@@ -8,5 +8,6 @@ build-onedir/
 *.spec
 .venv/
 .pytest_cache/
+tests/.pytest-work/
 .idea/
 .vscode/
