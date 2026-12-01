@@ -41,15 +41,26 @@ class LoadingOverlay(tk.Frame):
     def show(self) -> None:
         self.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.lift()
+        self.configure(cursor="watch")
+        for child in self.winfo_children():
+            self._set_cursor(child, "watch")
         if self._job is None:
             self._step = 0
             self._tick()
 
     def hide(self) -> None:
         self.place_forget()
+        self.configure(cursor="")
+        for child in self.winfo_children():
+            self._set_cursor(child, "")
         if self._job is not None:
             self.after_cancel(self._job)
             self._job = None
+
+    def _set_cursor(self, widget, cursor: str) -> None:
+        widget.configure(cursor=cursor)
+        for child in widget.winfo_children():
+            self._set_cursor(child, cursor)
 
     def _tick(self) -> None:
         self._dots.configure(text=self.DOTS[self._step % len(self.DOTS)])

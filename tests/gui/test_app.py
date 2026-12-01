@@ -10,7 +10,7 @@ from PIL import ImageGrab
 
 from core.io import load_image, save_image
 from core.processes import PROCESSES
-from gui.app import App, ScrollFrame
+from gui.app import App, ScrollFrame, describe_values
 from gui.logic import unavailable_reason
 
 
@@ -227,6 +227,51 @@ def test_incompatible_process_and_gray_conversion(app, image_kind, process_name)
         app.choose_process(process)
         pump(app)
         assert app.status.cget("text") == ""
+
+
+def test_interface_polish(app):
+    assert tuple(map(int, app.minsize())) == (1100, 650)
+
+    app.show_start()
+    app.update_idletasks()
+    start_text = " ".join(
+        widget.cget("text") for widget in widgets_below(app)
+        if isinstance(widget, (tk.Label, ttk.Label))
+    )
+    assert "Formatos aceitos: PNG, JPG, WebP" in start_text
+    assert "Ctrl+O" in start_text
+    assert app.bind("<Control-o>")
+
+    app.open_path(str(app.test_image_path))
+    process = next(p for p in PROCESSES if p.name == "Máscara de aguçamento")
+    app.choose_process(process)
+    pump(app)
+    assert app.out_title.cget("text") == f"Prévia: {process.name}"
+    assert app.out_params.cget("text") == describe_values(process, app.get_values())
+
+    app.open_path(str(app.test_folder / "cor.png"))
+    process = next(p for p in PROCESSES if p.name == "Decomposição RGB")
+    app.choose_process(process)
+    pump(app)
+    assert "disabled" in app.apply_button.state()
+    assert app.apply_tooltip.text == (
+        "Este processo não gera imagem principal; use o Aplicar de cada imagem abaixo")
+
+    style = ttk.Style(app)
+    assert style.lookup("Numeric.TEntry", "focuscolor")
+    assert style.lookup("TCheckbutton", "focuscolor")
+    assert style.map("TCheckbutton", "focuscolor")
+
+    overlay = app.runner.overlay
+    overlay.show()
+    assert overlay.cget("cursor") == "watch"
+    overlay.hide()
+    assert overlay.cget("cursor") == ""
+
+    app.preview_failed(RuntimeError("erro interno\ntraceback"))
+    message = app.status.cget("text")
+    assert message.startswith("Não foi possível gerar a prévia.")
+    assert "traceback" not in message.lower()
 
 
 LAYOUT_SCENARIOS = (

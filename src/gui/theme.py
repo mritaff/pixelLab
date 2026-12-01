@@ -48,6 +48,7 @@ STYLES = {
     "Panel": (PANEL, TEXT, "TkDefaultFont"),
     "Muted": (PANEL, MUTED, "TkDefaultFont"),
     "Workspace": (WORKSPACE, MUTED, "TkDefaultFont"),
+    "WorkspaceMutedSmall": (WORKSPACE, MUTED, "TkSmallCaptionFont"),
     "WorkspaceTitle": (WORKSPACE, TEXT, "BoldFont"),
     "WorkspaceError": (WORKSPACE, ERROR, "TkDefaultFont"),
     "Header": (HEADER, MUTED, "TkDefaultFont"),
@@ -125,7 +126,8 @@ def apply_theme(root: tk.Tk):
               selectbackground=[("readonly", FIELD)], selectforeground=[("readonly", TEXT)],
               bordercolor=[("focus", MUTED)])
     style.configure("Numeric.TEntry", fieldbackground=FIELD, foreground=TEXT,
-                    insertcolor=TEXT, padding=(5, 2))
+                    insertcolor=TEXT, focuscolor=MUTED, padding=(5, 2))
+    style.map("Numeric.TEntry", bordercolor=[("focus", MUTED)])
 
     # Barras de rolagem finas e sem setas
     for side, sticky in (("Vertical", "ns"), ("Horizontal", "ew")):
@@ -154,4 +156,6 @@ def apply_theme(root: tk.Tk):
     style.element_create("Flat.indicator", "image", off, ("disabled", disabled), ("selected", on))
     style.layout("TCheckbutton", [("Checkbutton.padding", {"sticky": "nswe", "children": [
         ("Flat.indicator", {"side": "left"}), ("Checkbutton.label", {"side": "left"})]})])
-    style.map("TCheckbutton", background=[("active", PANEL)])
+    style.configure("TCheckbutton", focuscolor=MUTED)
+    style.map("TCheckbutton", background=[("active", PANEL)],
+              focuscolor=[("focus", MUTED)])

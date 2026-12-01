@@ -46,7 +46,10 @@ PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular
 ZOOM_STEP = 1.25       # fator de cada passo de zoom
 ZOOM_MAX = 32.0        # ampliação máxima (3200%)
 PARAMS_WIDTH = 270     # largura da caixa de parâmetros
-PARAM_PAD = 5          # espaço acima e abaixo de cada parâmetro
+PAD_S = 4
+PAD_M = 8
+PAD_L = 14
+PARAM_PAD = PAD_S
 TOOLTIP_DELAY = 600    # ms com o ponteiro parado até a dica aparecer
 
 
@@ -442,9 +445,14 @@ class App(tk.Tk):
     def __init__(self):
         if sys.platform == "win32":
             import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except (AttributeError, OSError):
+                pass
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PixelLab.App")
         super().__init__()
         self.title(APP_NAME)
+        self.minsize(1100, 650)
         self.load_icon()
         self.geometry("1920x1080")   # tamanho de reserva (se não der para maximizar)
         self.maximize()
@@ -842,12 +850,15 @@ class App(tk.Tk):
         self.notify("Abra uma imagem para começar (Ctrl+O).")
         box = Frame(self.container, style="Workspace")
         box.place(relx=0.5, rely=0.45, anchor="center")
-        Label(box, text="PixelLab", style="WorkspaceTitle").pack(pady=(0, 4))
+        Label(box, text="PixelLab", style="WorkspaceTitle").pack(pady=(0, PAD_S))
         Label(box, text="Laboratório de Processamento Digital de Imagens",
-              style="Workspace").pack(pady=(0, 20))
-        Label(box, text="Nenhuma imagem aberta", style="Workspace").pack(pady=(0, 12))
+              style="Workspace").pack(pady=(0, PAD_L))
+        Label(box, text="Nenhuma imagem aberta", style="Workspace").pack(pady=(0, PAD_M))
         ttk.Button(box, text="Abrir imagem...", style="Accent.TButton",
                    command=self.open_file).pack()
+        Label(box, text="Formatos aceitos: PNG, JPG, WebP", style="Workspace").pack(
+            pady=(PAD_L, PAD_S))
+        Label(box, text="Atalho: Ctrl+O", style="Workspace").pack(pady=(0, PAD_S))
         self.show_screen()
 
     def open_file(self):
@@ -958,7 +969,7 @@ class App(tk.Tk):
         self.apply_button = ttk.Button(actions, text="Aplicar", style="Accent.TButton",
                                        command=self.apply)
         self.apply_button.pack(side="right")
-        Tooltip(self.apply_button, "Aplicar o processo à imagem (Ctrl+Enter)")
+        self.apply_tooltip = Tooltip(self.apply_button, "Aplicar o processo à imagem (Ctrl+Enter)")
         self.restore_button = ttk.Button(actions, text="Restaurar", command=self.restore_params)
         self.restore_button.pack(side="right", padx=6)
         Tooltip(self.restore_button, "Voltar aos valores padrão deste processo")
@@ -998,8 +1009,10 @@ class App(tk.Tk):
 
         self.out_panel = Frame(main, padding=3, style="Workspace")     # prévia
         self.out_panel.grid(row=0, column=2, sticky="n", padx=6)
-        Label(self.out_panel, text="Prévia", style="Workspace").pack(
-            anchor="w", pady=(0, 4))
+        self.out_title = Label(self.out_panel, style="Workspace")
+        self.out_title.pack(anchor="w", pady=(0, PAD_S))
+        self.out_params = Label(self.out_panel, style="WorkspaceMutedSmall")
+        self.out_params.pack(anchor="w", fill="x", pady=(0, PAD_M))
         self.out_label = Label(self.out_panel, style="Workspace")
         self.out_label.pack()
         self.make_clickable(self.out_label, self.zoom_output)
@@ -1187,6 +1200,7 @@ class App(tk.Tk):
             self.description_label.configure(
                 text=self.process.description if self.process is not None else "")
         if self.process is not None and self.process is self.params_process:
+            self.refresh_preview_heading()
             self.update_preview()   # mesmo processo: mantém os controles
             return
         self.params_process = self.process
@@ -1199,11 +1213,13 @@ class App(tk.Tk):
 
         if self.process is None:
             Label(self.params_frame, text="Selecione um processo na lista.").pack(anchor="w")
+            self.refresh_preview_heading()
             self.update_preview()
             return
 
         if not self.process.params:
             Label(self.params_frame, text="Este processo não tem parâmetros.").pack(anchor="w")
+            self.refresh_preview_heading()
             self.update_preview()
             return
 
@@ -1246,7 +1262,20 @@ class App(tk.Tk):
             var.trace_add("write", self.schedule_preview)   # ajuste -> prévia
             self.param_vars[p.name] = (p, var)
 
+        self.refresh_preview_heading()
         self.update_preview()
+
+    def refresh_preview_heading(self):
+        if not hasattr(self, "out_title"):
+            return
+        if self.process is None:
+            title, values_text = "Prévia", ""
+        else:
+            title = f"Prévia: {self.process.name}"
+            values_text = describe_values(self.process, self.get_values())
+        wraplength = max(1, self.main_size)
+        self.out_title.configure(text=title, wraplength=wraplength)
+        self.out_params.configure(text=values_text, wraplength=wraplength)
 
     def update_flower_visibility(self, _event=None):
         if self.flower_label is None:
@@ -1280,6 +1309,7 @@ class App(tk.Tk):
 
     def schedule_preview(self, *_):
         """Recalcula a prévia um instante depois do último ajuste (evita travar ao arrastar)."""
+        self.refresh_preview_heading()
         if self.preview_job is not None:
             self.after_cancel(self.preview_job)
         self.preview_job = self.after(PREVIEW_DELAY, self.update_preview)
@@ -1337,9 +1367,17 @@ class App(tk.Tk):
         self.pending_key = None
         self.preview_waiters = []
         self.preview_key = self.preview_result = None
-        self.show_preview(None, f"Não foi possível gerar a prévia: {error}")
+        if isinstance(error, ValueError):
+            detail = str(error).strip().splitlines()[0]
+            message = f"Não foi possível gerar a prévia: {detail}"
+        elif isinstance(error, cv2.error):
+            message = "Não foi possível gerar a prévia. Verifique os parâmetros para esta imagem."
+        else:
+            message = "Não foi possível gerar a prévia. Confira os parâmetros e tente novamente."
+        self.show_preview(None, message)
 
     def show_preview(self, result: ProcessResult | None, error: str):
+        self.refresh_preview_heading()
         self.status.configure(text=error)
         has_image = result is not None and result.image is not None
         if has_image:
@@ -1360,6 +1398,16 @@ class App(tk.Tk):
                 viewer.destroy()
         # Decomposições não têm saída principal: usam o Aplicar de cada acessória
         self.apply_button.state(["!disabled"] if has_image else ["disabled"])
+        if has_image:
+            tooltip_text = "Aplicar o processo à imagem (Ctrl+Enter)"
+        elif error:
+            tooltip_text = "A prévia falhou; corrija o problema antes de aplicar."
+        elif result is not None and self.process is not None:
+            tooltip_text = (
+                "Este processo não gera imagem principal; use o Aplicar de cada imagem abaixo")
+        else:
+            tooltip_text = "Selecione um processo para gerar uma imagem principal."
+        self.apply_tooltip.text = tooltip_text
 
         prefix = self.process.name.replace(" ", "_") if self.process else ""
         if result is not None and self.outputs is not None and self.outputs.update_result(result, prefix):
@@ -1452,6 +1500,7 @@ class App(tk.Tk):
             self.original_panel, self.input_panel, self.out_panel)))
         self.main_size = main_image_size(
             self.center.winfo_width(), self.center.winfo_height(), panels)
+        self.refresh_preview_heading()
         set_photo(self.original_label, self.original, self.main_size)
         set_photo(self.preview, self.image, self.main_size)
         if self.preview_result is not None and self.preview_result.image is not None:
