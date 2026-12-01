@@ -1300,6 +1300,7 @@ class App(tk.Tk):
 
         prefix = self.process.name.replace(" ", "_") if self.process else ""
         if result is not None and self.outputs is not None and self.outputs.update_result(result, prefix):
+            self.refresh_histogram_display()
             return                    # mesma estrutura: atualizou no lugar, sem recriar
         old, self.outputs = self.outputs, None
         if result is not None:
