@@ -899,8 +899,9 @@ class App(tk.Tk):
         self.listbox.pack(side="left", fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
         self.description_label = Label(
-            left, text="", style="Muted", wraplength=230, height=4, justify="left")
+            left, text="", style="Muted", wraplength=230, height=6, justify="left")
         self.description_label.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
+        left.bind("<Configure>", self.update_description_wraplength, add="+")
 
         # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
         # então o que fica embaixo (botões e histórico) nunca muda de posição.
@@ -1207,6 +1208,11 @@ class App(tk.Tk):
             self.flower_label.pack(side="bottom", pady=(8, 0))
         elif not fits and self.flower_label.winfo_manager():
             self.flower_label.pack_forget()
+
+    def update_description_wraplength(self, _event=None):
+        if hasattr(self, "description_label"):
+            self.description_label.configure(
+                wraplength=max(1, self.process_left.winfo_width() - 12))
 
     def commit_numeric(self, param, var, field, event=None):
         """Valida, limita e ajusta o valor digitado ao passo do parâmetro."""
