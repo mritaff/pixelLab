@@ -802,6 +802,9 @@ class App(tk.Tk):
         self.notify("Abra uma imagem para começar (Ctrl+O).")
         box = Frame(self.container, style="Workspace")
         box.place(relx=0.5, rely=0.45, anchor="center")
+        Label(box, text="PixelLab", style="WorkspaceTitle").pack(pady=(0, 4))
+        Label(box, text="Laboratório de Processamento Digital de Imagens",
+              style="Workspace").pack(pady=(0, 20))
         Label(box, text="Nenhuma imagem aberta", style="Workspace").pack(pady=(0, 12))
         ttk.Button(box, text="Abrir imagem...", style="Accent.TButton",
                    command=self.open_file).pack()
