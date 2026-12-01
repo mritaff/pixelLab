@@ -1069,14 +1069,23 @@ class App(tk.Tk):
         self.preview_key = None   # a entrada mudou: a prévia em cache não vale mais
         self.pending_key = None   # e a que estava sendo calculada também (usou a entrada antiga)
         n = len(self.history)
-        self.preview_title.configure(
-            text=f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
-        if n == 0:
-            self.input_panel.grid_remove()
-            self.out_panel.grid_configure(column=1)
+        converted = self.convert_var.get()
+        if n:
+            title = f"Entrada atual (após {n} passo{'s' if n > 1 else ''})"
+            if converted:
+                title += " (em cinza)"
+        elif converted:
+            title = "Entrada atual (em cinza)"
         else:
+            title = "Entrada atual"
+        self.preview_title.configure(text=title)
+        if n > 0 or converted:
             self.input_panel.grid()
-            self.out_panel.grid_configure(column=2)
+        else:
+            self.input_panel.grid_remove()
+        self.update_idletasks()
+        input_visible = self.input_panel.winfo_ismapped()
+        self.out_panel.grid_configure(column=2 if input_visible else 1)
         photo = to_photo(self.image, self.main_size)
         self.preview.configure(image=photo)
         self.preview.image = photo
