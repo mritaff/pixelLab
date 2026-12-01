@@ -4,7 +4,7 @@ Software para aplicar processos de processamento digital de imagens a uma imagem
 
 Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB, CI, DSC).
 
-> **Status:** todos os processos estão implementados e a interface (`ui_test.py`) permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados, **encadear processos** com histórico e desfazer, e acompanhar processos demorados por uma **tela de carregamento**, sem travar a janela.
+> **Status:** todos os processos estão implementados e a interface (`gui/app.py`) permite **filtrar os processos por categoria**, ver uma **prévia ao vivo** enquanto os parâmetros são ajustados, **encadear processos** com histórico e desfazer, e acompanhar processos demorados por uma **tela de carregamento**, sem travar a janela.
 
 ---
 
@@ -56,7 +56,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `impor
 ├── requirements.txt       # dependências Python
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
-    ├── ui_test.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
+    ├── gui/app.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
     ├── theme.py           # aparência: cores, fontes e estilos (todas as cores ficam aqui)
     ├── loading.py         # tela "Carregando filtro..." e execução em segundo plano
     ├── assets/
@@ -81,7 +81,7 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `impor
 O projeto é dividido em **três camadas**, com dependência em um só sentido:
 
 ```
-ops/  →  core/processes.py  →  interface (ui_test.py, loading.py)
+ops/  →  core/processes.py  →  interface (gui/app.py, gui/loading.py)
             ↑
       core/models.py
 ```
@@ -364,7 +364,7 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 ## Interface
 
-`ui_test.py` é a interface Tkinter do programa. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
+`gui/app.py` é a interface Tkinter do programa. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
 
 1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
@@ -429,7 +429,7 @@ Detalhes de comportamento:
 - A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
 - Ao confirmar um passo, o checkbox de conversão para cinza é desmarcado, pois o resultado já é a nova base.
 
-Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma. `App.pending_key` identifica a prévia que está sendo calculada em segundo plano e `App.preview_waiters` guarda o que fazer quando ela terminar (por exemplo, confirmar o passo).
+Implementação: cada passo é um `Step` (`gui/app.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma. `App.pending_key` identifica a prévia que está sendo calculada em segundo plano e `App.preview_waiters` guarda o que fazer quando ela terminar (por exemplo, confirmar o passo).
 
 **Limitações conhecidas:**
 

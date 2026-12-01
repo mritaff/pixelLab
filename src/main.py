@@ -1,3 +1,3 @@
-from gui.ui_test import App
+from gui.app import App
 
 App().mainloop()

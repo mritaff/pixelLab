@@ -1,5 +1,5 @@
 """
-Interface de testes em Tkinter.
+Interface principal em Tkinter.
 
 Telas:
   1. Início      -> abrir imagem
