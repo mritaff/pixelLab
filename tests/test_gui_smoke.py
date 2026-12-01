@@ -1,6 +1,7 @@
 import gc
 import time
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import filedialog, messagebox
 
 import numpy as np
@@ -19,6 +20,19 @@ def pump(app: App, timeout: float = 15) -> None:
             return
         time.sleep(0.02)
     raise TimeoutError("A prévia não terminou dentro do tempo limite.")
+
+
+def wrapped_lines(text: str, width: int, measure) -> int:
+    lines = 1
+    line = ""
+    for word in text.split():
+        candidate = f"{line} {word}".strip()
+        if line and measure(candidate) > width:
+            lines += 1
+            line = word
+        else:
+            line = candidate
+    return lines
 
 
 def test_gui_process_smoke(tmp_path, monkeypatch):
@@ -74,6 +88,11 @@ def test_gui_process_smoke(tmp_path, monkeypatch):
                 app.choose_process(process)
                 pump(app)
                 app.update_idletasks()
+                description_font = tkfont.nametofont(app.description_label.cget("font"))
+                description_width = int(app.description_label.cget("wraplength"))
+                assert wrapped_lines(
+                    process.description, description_width, description_font.measure
+                ) <= int(app.description_label.cget("height"))
                 row_bottom = max(
                     (row.winfo_y() + row.winfo_height()
                      for row in app.params_frame.winfo_children()),
