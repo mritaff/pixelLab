@@ -1281,7 +1281,7 @@ class App(tk.Tk):
         has_image = result is not None and result.image is not None
         if has_image:
             photo = to_photo(result.image, self.main_size)
-            self.out_label.configure(image=photo)
+            self.out_label.configure(image=photo, text="")
             self.out_label.image = photo
             self.update_viewer("output", result.image)
             self.out_panel.grid()
