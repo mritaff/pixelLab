@@ -55,11 +55,18 @@ py -3.12 -m venv .venv
 
 No Linux, instale também o pacote Tkinter da distribuição, se necessário. Os imports partem de `src/` (`core`, `ops` e `gui`), portanto o programa deve ser iniciado **de dentro de `src/`**.
 
-**Testes:** na raiz do repositório, com as dependências de desenvolvimento. A suíte cobre os processos e a leitura/gravação sem exigir um display:
+**Testes:** na raiz do repositório, com as dependências de desenvolvimento:
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest
+```
+
+Os testes reais da interface rodam sob display virtual com Xvfb. Sem display, exclua os testes de interface com `python -m pytest --ignore=tests/gui`:
+
+```bash
+scripts/test_gui.sh                 # 1920x1080x24
+scripts/test_gui.sh 1366x768x24
 ```
 
 **Executáveis Windows:** o workflow `.github/workflows/build.yml` roda os testes, compila e valida as duas variantes ao publicar uma tag `v*` ou ao iniciar `workflow_dispatch`. O `PixelLab.exe` único é mais simples de distribuir; `PixelLab-pasta.zip` contém a versão em pasta (`onedir`), que abre mais rápido. Os dois ficam disponíveis em **Releases**. Para compilar localmente no Windows:
@@ -70,7 +77,7 @@ python -m pytest
 pyinstaller --onefile --windowed --noconfirm --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
 ```
 
-Os executáveis publicados ficam na seção **Releases** do GitHub. `requirements-dev.txt` inclui o ambiente de execução e `pytest`; PyInstaller e Pillow são ferramentas de build, não dependências de runtime.
+Os executáveis publicados ficam na seção **Releases** do GitHub. `requirements-dev.txt` inclui o ambiente de execução, `pytest` e Pillow para capturas de teste; PyInstaller é ferramenta de build. Nenhum deles é dependência de runtime.
 
 ---
 
@@ -80,7 +87,16 @@ Os executáveis publicados ficam na seção **Releases** do GitHub. `requirement
 .
 ├── README.md
 ├── requirements.txt       # dependências Python
-├── requirements-dev.txt   # requirements.txt + pytest
+├── requirements-dev.txt   # requirements.txt + pytest + Pillow
+├── .github/
+│   └── workflows/
+│       └── build.yml       # testes com Xvfb e builds Windows/Linux
+├── scripts/
+│   └── test_gui.sh         # pytest com display virtual Xvfb
+├── tests/                  # testes unitários, de aceitação e da GUI
+│   └── gui/
+│       ├── conftest.py
+│       └── test_app.py
 ├── docs/
 │   └── ROTEIRO_AVALIACAO.md
 └── src/
@@ -91,6 +107,7 @@ Os executáveis publicados ficam na seção **Releases** do GitHub. `requirement
     ├── gui/
     │   ├── __init__.py
     │   ├── app.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
+    │   ├── logic.py       # regras puras de interface, sem Tkinter
     │   ├── theme.py       # cores, fontes e estilos
     │   └── loading.py     # tela "Carregando filtro..." e execução em segundo plano
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
@@ -418,7 +435,7 @@ A **barra de menus** (Arquivo, Editar, Exibir, Processos e Ajuda) fica disponív
 
 Atalhos: `Ctrl+O` abrir, `Ctrl+S` salvar, `Ctrl+W` fechar imagem, `Ctrl+Z` desfazer, `Ctrl+Y` ou `Ctrl+Shift+Z` refazer, `Ctrl+Enter` aplicar, `Esc` voltar da revisão de um passo, `F2` ampliar entrada, `F3` ampliar prévia, `F1` ajuda e `Ctrl+Q` sair.
 
-Os valores dos parâmetros de cada processo são lembrados. Parâmetros numéricos têm um campo editável ao lado do slider: **Enter** ou perda de foco confirma, limita o valor à faixa do parâmetro e o ajusta ao passo; texto inválido restaura o valor anterior. Isso permite informar limiares e outros valores exatos. As imagens são reduzidas apenas para exibição; o tamanho máximo dos painéis principais acompanha a largura disponível (entre 260 e 640 px) e é recalculado ao redimensionar a janela. O processamento usa a imagem em tamanho original.
+Os valores dos parâmetros de cada processo são lembrados. Parâmetros numéricos têm um campo editável ao lado do slider: **Enter** ou perda de foco confirma, limita o valor à faixa do parâmetro e o ajusta ao passo; texto inválido restaura o valor anterior. Isso permite informar limiares e outros valores exatos. As imagens são reduzidas apenas para exibição; o tamanho máximo dos painéis principais acompanha a largura e a altura disponíveis (entre 200 e 640 px) e é recalculado ao redimensionar a janela. O processamento usa a imagem em tamanho original.
 
 O menu **Exibir → Mostrar histogramas** (desligado por padrão) mostra, abaixo das imagens, os histogramas da entrada atual e da prévia. Imagens cinza usam barras; imagens coloridas mostram as curvas B, G e R sobrepostas. Esses histogramas são calculados em segundo plano e não substituem os histogramas extras de processos como a equalização.
 
