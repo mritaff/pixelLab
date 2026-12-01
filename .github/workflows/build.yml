@@ -2,15 +2,45 @@ name: Build PixelLab
 
 on:
   push:
+    branches: ["**"]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  gui-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar Xvfb e dependências do Tk
+        run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk scrot
+
+      - name: Instalar dependências de desenvolvimento
+        run: pip install -r requirements-dev.txt
+
+      - name: Testes com display virtual
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -v
+
+      - name: Armazenar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: artifacts/screenshots/
+          if-no-files-found: warn
+
   build:
     runs-on: windows-latest
+    needs: gui-tests
     steps:
       - uses: actions/checkout@v4
 
