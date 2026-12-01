@@ -320,7 +320,8 @@ _DESCRIPTIONS = {
 }
 
 for _process in PROCESSES:
-    _process.description = _DESCRIPTIONS[_process.name]
+    if not _process.description:
+        _process.description = _DESCRIPTIONS.get(_process.name, "")
 
 
 def available_processes(is_gray: bool) -> list[Process]:

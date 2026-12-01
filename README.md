@@ -341,9 +341,11 @@ Acrescente o `Process` dentro do bloco `_in(...)` da categoria em que ele deve a
 ```python
 *_in("Transformação",
     # ... processos existentes ...
-    Process("Negativo", run_negative),
+    Process("Negativo", run_negative, description="Negativo: s = 255 − r."),
 ),
 ```
+
+Todo processo precisa de uma descrição curta em português. Informe `description` diretamente no `Process(...)` ou inclua o nome em `_DESCRIPTIONS`, em `core/processes.py`.
 
 Para um processo com parâmetros, descreva cada um com `Param`. Exemplo real (filtro da mediana, em `_in("Filtros", ...)`):
 
@@ -386,6 +388,7 @@ Um processo que só gera imagens acessórias (como a decomposição RGB) devolve
 - [ ] Nem a função em `ops/` nem o `run_*` usam Tkinter (eles rodam numa thread secundária).
 - [ ] Os nomes em `Param.name` são **idênticos** aos argumentos do `run_*`.
 - [ ] O `Process` está dentro do bloco `_in(...)` da categoria correta (senão aparece só em **Todos**).
+- [ ] O `Process` tem uma descrição curta em `description` ou em `_DESCRIPTIONS`, exibida na interface.
 - [ ] `gray` e `color` refletem quando o processo faz sentido (processos irrelevantes para um tipo de imagem ficam desabilitados).
 - [ ] Saídas extras (canais, Laplaciano ajustado, espectros, histogramas, métricas) vão para `images`, `histograms` ou `info` do `ProcessResult`.
 - [ ] **Filtros espaciais têm o parâmetro de tamanho da janela:** `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares. Respeite os limites da função usada (o `cv2.Sobel`, por exemplo, só aceita 3, 5 e 7). Para garantir valor ímpar também em chamadas fora da interface, o `run_*` pode passar `ksize | 1` (como fazem `run_laplacian` e `run_sobel`).
