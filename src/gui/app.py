@@ -828,6 +828,8 @@ class App(tk.Tk):
         self.show_screen()
 
     def open_file(self):
+        if not self.confirm_discard():
+            return
         path = filedialog.askopenfilename(title="Abrir imagem", filetypes=[
             ("Imagens", "*.png *.jpg *.jpeg *.webp"),
             ("PNG", "*.png"), ("JPEG", "*.jpg *.jpeg"), ("WebP", "*.webp"),
@@ -836,8 +838,6 @@ class App(tk.Tk):
             self.open_path(path)
 
     def open_path(self, path: str) -> bool:
-        if not self.confirm_discard():
-            return False
         try:
             image = load_image(path)
         except ValueError as e:
