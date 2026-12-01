@@ -30,6 +30,28 @@ def show_image(image):
     cv2.waitKey(0)
     cv2.destroyAllWindows()
 
+
+def _to_uint8(image: np.ndarray) -> np.ndarray:
+    """Converte intensidades para 8 bits, preservando a faixa representável."""
+    if image.dtype == np.uint8:
+        return image
+    if image.dtype == np.uint16:
+        return np.rint(image.astype(np.float32) / 257).astype(np.uint8)
+    if np.issubdtype(image.dtype, np.bool_):
+        return image.astype(np.uint8) * 255
+    if np.issubdtype(image.dtype, np.unsignedinteger):
+        maximum = np.iinfo(image.dtype).max
+        return np.rint(image.astype(np.float64) * (255 / maximum)).astype(np.uint8)
+    if np.issubdtype(image.dtype, np.signedinteger):
+        limits = np.iinfo(image.dtype)
+        scaled = (image.astype(np.float64) - limits.min) * (255 / (limits.max - limits.min))
+        return np.rint(np.clip(scaled, 0, 255)).astype(np.uint8)
+    if np.issubdtype(image.dtype, np.floating):
+        scale = 255 if image.size and np.nanmax(image) <= 1 else 1
+        return np.rint(np.clip(image * scale, 0, 255)).astype(np.uint8)
+    raise ValueError(f"Tipo de imagem não suportado: {image.dtype}")
+
+
 def load_image(path: str) -> np.ndarray:
     """
     Lê PNG, JPEG ou WebP e padroniza o formato:
@@ -53,8 +75,16 @@ def load_image(path: str) -> np.ndarray:
     if image is None:
         raise ValueError(f"Não foi possível ler a imagem: {path}")
 
-    if image.ndim == 3 and image.shape[2] == 4:   # descarta o canal alpha
-        image = image[:, :, :3]
+    if image.ndim == 3:
+        channels = image.shape[2]
+        if channels == 2:       # cinza + alpha
+            image = image[:, :, 0]
+        elif channels == 4:     # descarta o canal alpha
+            image = image[:, :, :3]
+        elif channels != 3:
+            raise ValueError(f"Formato de canais não suportado: {channels}")
+
+    image = _to_uint8(image)
 
     tol = LOSSY_TOLERANCE if ext in LOSSY else 0
     if is_grayscale(image, tol):
