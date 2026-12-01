@@ -586,16 +586,26 @@ class App(tk.Tk):
             submenu.entryconfigure(p.name, state=state(on_menu and p.available_for(self.is_gray)))
 
     def bind_shortcuts(self):
-        def bind(sequence, command):
-            self.bind(sequence, lambda _event: command())
+        def bind(sequence, command, ignore_text_input=False):
+            def handle(_event):
+                if ignore_text_input:
+                    try:
+                        focus = self.focus_get()
+                    except (KeyError, tk.TclError):
+                        focus = None
+                    if isinstance(focus, (tk.Entry, ttk.Entry, ttk.Combobox)):
+                        return "break"
+                command()
+            self.bind(sequence, handle)
 
         # Com Caps Lock a letra chega maiúscula: registra as duas formas
         for key, command in {"o": self.open_file, "s": self.save_current, "w": self.close_image,
                              "q": self.quit_app, "z": self.undo, "y": self.redo}.items():
-            bind(f"<Control-{key}>", command)
-            bind(f"<Control-{key.upper()}>", command)
+            ignore_text_input = key in ("z", "y")
+            bind(f"<Control-{key}>", command, ignore_text_input)
+            bind(f"<Control-{key.upper()}>", command, ignore_text_input)
         for key in "zZ":
-            bind(f"<Control-Shift-{key}>", self.redo)
+            bind(f"<Control-Shift-{key}>", self.redo, ignore_text_input=True)
         # Roda do mouse (Windows/macOS usam <MouseWheel>, Linux usa Button-4/5)
         self.bind_all("<MouseWheel>", lambda e: self.scroll(e, -1 if e.delta > 0 else 1))
         self.bind_all("<Button-4>", lambda e: self.scroll(e, -1))
