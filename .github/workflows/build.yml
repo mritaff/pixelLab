@@ -35,15 +35,47 @@ jobs:
           --icon src/assets/icon.png
           --paths src
           --add-data "src/assets;assets"
+          --collect-submodules scipy
           src/main.py
+
+      - name: Compilar pasta
+        run: >
+          pyinstaller --onedir --windowed
+          --name PixelLab
+          --distpath dist-onedir
+          --workpath build-onedir
+          --icon src/assets/icon.png
+          --paths src
+          --add-data "src/assets;assets"
+          --collect-submodules scipy
+          src/main.py
+
+      - name: Validar executáveis
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist-onedir/PixelLab/PixelLab.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $p = Start-Process -FilePath "dist/PixelLab.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Compactar pasta
+        shell: pwsh
+        run: Compress-Archive -Path dist-onedir/PixelLab -DestinationPath PixelLab-pasta.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PixelLab
+          name: PixelLab-exe
           path: dist/PixelLab.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelLab-pasta
+          path: PixelLab-pasta.zip
 
       - name: Publicar release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/PixelLab.exe
+          files: |
+            dist/PixelLab.exe
+            PixelLab-pasta.zip

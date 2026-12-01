@@ -62,7 +62,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-**Executável Windows:** o workflow `.github/workflows/build.yml` roda os testes e gera o `PixelLab.exe` ao publicar uma tag `v*` ou ao iniciar `workflow_dispatch`. Para compilar localmente no Windows:
+**Executáveis Windows:** o workflow `.github/workflows/build.yml` roda os testes, compila e valida as duas variantes ao publicar uma tag `v*` ou ao iniciar `workflow_dispatch`. O `PixelLab.exe` único é mais simples de distribuir; `PixelLab-pasta.zip` contém a versão em pasta (`onedir`), que abre mais rápido. Os dois ficam disponíveis em **Releases**. Para compilar localmente no Windows:
 
 ```powershell
 python -m pip install -r requirements-dev.txt pyinstaller pillow
