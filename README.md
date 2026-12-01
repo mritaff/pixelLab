@@ -379,7 +379,7 @@ A **barra de menus** (Arquivo, Editar, Exibir, Processos e Ajuda) fica disponív
 
 Atalhos: `Ctrl+O` abrir, `Ctrl+S` salvar, `Ctrl+W` fechar imagem, `Ctrl+Z` desfazer, `Ctrl+Y` ou `Ctrl+Shift+Z` refazer, `Ctrl+Enter` aplicar, `Esc` voltar da revisão de um passo, `F2` ampliar entrada, `F3` ampliar prévia, `F1` ajuda e `Ctrl+Q` sair.
 
-Os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição. O processamento usa a imagem em tamanho original.
+Os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição; o tamanho máximo dos painéis principais acompanha a largura disponível e é recalculado ao redimensionar a janela. O processamento usa a imagem em tamanho original.
 
 A aparência (cores, fontes, sliders, checkboxes) fica toda em `theme.py`. Os `Frame` e `Label` do tema são do `tk`, e não do `ttk`, para a janela já nascer com a cor certa e a tela não piscar.
 

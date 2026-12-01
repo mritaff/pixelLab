@@ -439,6 +439,8 @@ class App(tk.Tk):
         self.pending_key = None                    # (processo, valores) da prévia que está sendo calculada
         self.preview_waiters = []                  # o que fazer quando a prévia atual ficar pronta
         self.runner = None                         # roda os processos em segundo plano
+        self.main_size = MAIN_SIZE
+        self.main_resize_job = None
 
         self.params_process = None                 # processo com controles na caixa de parâmetros
         self.viewers = {}                          # "input"/"output" -> janela de zoom ao vivo
@@ -810,6 +812,8 @@ class App(tk.Tk):
         history_panel.pack(fill="both", expand=True)
         center = Frame(body, style="Workspace")
         center.pack(side="left", fill="both", expand=True)
+        self.center = center
+        center.bind("<Configure>", self.schedule_main_resize, add="+")
         self.document_tab(center, os.path.basename(self.path), self.close_image,
                           "Fechar imagem (Ctrl+W)")
 
@@ -980,10 +984,11 @@ class App(tk.Tk):
         else:
             self.input_panel.grid()
             self.out_panel.grid_configure(column=2)
-        photo = to_photo(self.image, MAIN_SIZE)
+        photo = to_photo(self.image, self.main_size)
         self.preview.configure(image=photo)
         self.preview.image = photo
         self.update_viewer("input", self.image)
+        self.schedule_main_resize()
 
         self.category_box.configure(values=(ALL, *CATEGORIES))
         chosen = self.category_var.get()
@@ -1199,7 +1204,7 @@ class App(tk.Tk):
         self.status.configure(text=error)
         has_image = result is not None and result.image is not None
         if has_image:
-            photo = to_photo(result.image, MAIN_SIZE)
+            photo = to_photo(result.image, self.main_size)
             self.out_label.configure(image=photo)
             self.out_label.image = photo
             self.update_viewer("output", result.image)
@@ -1224,6 +1229,25 @@ class App(tk.Tk):
             self.outputs.pack(anchor="w", fill="x")
         else:
             self.extras.configure(height=1)   # sem filhos, o Frame não encolhe sozinho
+
+    def schedule_main_resize(self, _event=None):
+        if self.screen != "menu":
+            return
+        if self.main_resize_job is not None:
+            self.after_cancel(self.main_resize_job)
+        self.main_resize_job = self.after(120, self.resize_main_images)
+
+    def resize_main_images(self):
+        self.main_resize_job = None
+        if self.screen != "menu" or not self.original_label.winfo_exists():
+            return
+        panels = 3 if self.history else 2
+        available = max(self.center.winfo_width() - 48, 0)
+        self.main_size = min(max(int(available / panels), 260), 640)
+        set_photo(self.original_label, self.original, self.main_size)
+        set_photo(self.preview, self.image, self.main_size)
+        if self.preview_result is not None and self.preview_result.image is not None:
+            set_photo(self.out_label, self.preview_result.image, self.main_size)
 
     def apply(self):
         """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
