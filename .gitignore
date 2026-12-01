@@ -1,3 +1,10 @@
 __pycache__/
 venv/
 test/
+build/
+dist/
+*.spec
+.venv/
+.pytest_cache/
+.idea/
+.vscode/
