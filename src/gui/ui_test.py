@@ -28,7 +28,7 @@ from ops.color import to_gray
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.paths import resource_path
-from core.processes import PROCESSES, available_processes
+from core.processes import PROCESSES
 from gui.loading import BackgroundRunner, LoadingOverlay
 
 APP_NAME = "PixelLab"
@@ -985,25 +985,22 @@ class App(tk.Tk):
         self.preview.image = photo
         self.update_viewer("input", self.image)
 
-        everything = available_processes(self.is_gray)
-
-        # Só lista categorias com processos para esta imagem (ex.: cinza não tem Decomposição)
-        categories = [c for c in CATEGORIES if any(p.category == c for p in everything)]
-        self.category_box.configure(values=(ALL, *categories))
-        if self.category_var.get() not in categories:
-            self.category_var.set(ALL)
-
+        self.category_box.configure(values=(ALL, *CATEGORIES))
         chosen = self.category_var.get()
-        self.available = (everything if chosen == ALL
-                          else [p for p in everything if p.category == chosen])
-        names = tuple(p.name for p in self.available)
+        self.listed_processes = [p for p in PROCESSES
+                                 if chosen == ALL or p.category == chosen]
+        self.available = [p for p in self.listed_processes if p.available_for(self.is_gray)]
+        names = tuple(p.name for p in self.listed_processes)
         if self.listbox.get(0, "end") != names:   # lista igual: mantém a rolagem
             self.listbox.delete(0, "end")
             self.listbox.insert("end", *names)
+        for i, process in enumerate(self.listed_processes):
+            self.listbox.itemconfig(
+                i, foreground=theme.TEXT if process.available_for(self.is_gray) else theme.DISABLED)
         self.listbox.selection_clear(0, "end")
 
-        if self.process in self.available:
-            i = self.available.index(self.process)
+        if self.process in self.listed_processes and self.process in self.available:
+            i = self.listed_processes.index(self.process)
             self.listbox.selection_set(i)
             self.listbox.see(i)
         else:
@@ -1032,7 +1029,20 @@ class App(tk.Tk):
     def on_select(self, _event):
         selection = self.listbox.curselection()
         if selection:
-            self.process = self.available[selection[0]]
+            process = self.listed_processes[selection[0]]
+            if not process.available_for(self.is_gray):
+                self.listbox.selection_clear(0, "end")
+                if self.process in self.available:
+                    self.listbox.selection_set(self.listed_processes.index(self.process))
+                reason = (
+                    "disponível apenas para imagens em escala de cinza "
+                    "(marque 'Converter para escala de cinza')"
+                    if not process.color else
+                    "disponível apenas para imagens coloridas"
+                )
+                self.notify(f"{process.name}: {reason}.")
+                return
+            self.process = process
             self.build_params()
 
     def build_params(self):

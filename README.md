@@ -400,8 +400,8 @@ Clicar em qualquer imagem (ou usar **Ampliar**, `F2` e `F3`) abre uma janela com
 ### Categorias
 
 - O dropdown e os submenus vêm de `CATEGORIES` e o filtro usa `Process.category`. A interface não conhece nenhum processo em particular.
-- Categorias sem nenhum processo válido para a imagem atual **não aparecem** no dropdown, e seus itens ficam desabilitados no menu **Processos** (por exemplo, **Decomposição** com imagem em cinza). Se a categoria selecionada ficar sem processos, a seleção volta para **Todos**.
-- Ao trocar de categoria, se o processo selecionado não pertencer a ela, a seleção é limpa.
+- Todas as categorias de `CATEGORIES` aparecem no dropdown. A lista mostra todos os processos da categoria; os incompatíveis com a imagem atual ficam acinzentados e não podem ser selecionados. Uma tentativa informa se o processo requer escala de cinza (e a conversão) ou imagem colorida.
+- Os itens incompatíveis também ficam desabilitados no menu **Processos**. Ao trocar de categoria, se o processo selecionado não pertencer a ela, a seleção é limpa.
 
 ### Encadeamento e histórico
 
