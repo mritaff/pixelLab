@@ -878,8 +878,20 @@ class App(tk.Tk):
         main = Frame(view.inner, style="Workspace", padding=6)
         main.pack(anchor="nw")
 
+        self.original_panel = Frame(main, padding=6, style="Workspace")
+        self.original_panel.grid(row=0, column=0, sticky="n")
+        Label(self.original_panel, text="Imagem original", style="Workspace").pack(
+            anchor="w", pady=(0, 4))
+        self.original_label = Label(self.original_panel, style="Workspace")
+        set_photo(self.original_label, self.original, MAIN_SIZE)
+        self.original_label.pack()
+        self.make_clickable(
+            self.original_label,
+            lambda: ImageViewer(self, "Imagem original", self.original),
+        )
+
         self.input_panel = Frame(main, padding=6, style="Workspace")   # entrada atual
-        self.input_panel.grid(row=0, column=0, sticky="n")
+        self.input_panel.grid(row=0, column=1, sticky="n")
         self.preview_title = Label(self.input_panel, style="Workspace")
         self.preview_title.pack(anchor="w", pady=(0, 4))
         self.preview = Label(self.input_panel, style="Workspace")
@@ -889,7 +901,7 @@ class App(tk.Tk):
                    command=self.zoom_input).pack(anchor="w", pady=(6, 0))
 
         self.out_panel = Frame(main, padding=6, style="Workspace")     # prévia
-        self.out_panel.grid(row=0, column=1, sticky="n", padx=10)
+        self.out_panel.grid(row=0, column=2, sticky="n", padx=10)
         Label(self.out_panel, text="Prévia", style="Workspace").pack(
             anchor="w", pady=(0, 4))
         self.out_label = Label(self.out_panel, style="Workspace")
@@ -961,7 +973,13 @@ class App(tk.Tk):
         self.pending_key = None   # e a que estava sendo calculada também (usou a entrada antiga)
         n = len(self.history)
         self.preview_title.configure(
-            text="Imagem original" if n == 0 else f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
+            text=f"Entrada atual (após {n} passo{'s' if n > 1 else ''})")
+        if n == 0:
+            self.input_panel.grid_remove()
+            self.out_panel.grid_configure(column=1)
+        else:
+            self.input_panel.grid()
+            self.out_panel.grid_configure(column=2)
         photo = to_photo(self.image, MAIN_SIZE)
         self.preview.configure(image=photo)
         self.preview.image = photo
