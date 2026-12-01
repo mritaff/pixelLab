@@ -40,13 +40,12 @@ FLOWER_PATH = resource_path("assets/flower.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 BASE_SIZE = 280        # tamanho base do quadro das imagens principais (px)
-IMAGE_SCALE = 1.5      # escala de exibição das imagens (1.5 = 420 px; 1.25 = 350 px)
+IMAGE_SCALE = 1.25     # escala de exibição das imagens (1.25 = 350 px; 1.5 = 420 px)
 MAIN_SIZE = round(BASE_SIZE * IMAGE_SCALE)   # tamanho FIXO do quadro (px)
 SLOT_HEIGHT = MAIN_SIZE + 40   # quadro da imagem + espaço dos botões
 MIN_MAIN_SIZE = MAIN_SIZE
 BUTTON_ROOM = 40       # espaço reservado no quadro, abaixo da imagem, para os botões
-HEAD_HEIGHT = 46       # altura fixa do cabeçalho (título + parâmetros) de cada painel de imagem
-DESC_HEIGHT = 120      # altura fixa da caixa de descrição do processo
+HEAD_HEIGHT = 54       # altura fixa do cabeçalho (título + parâmetros) de cada painel de imagem
 DESC_WRAP = 230        # largura fixa (px) do texto da descrição
 ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
 PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
@@ -975,13 +974,21 @@ class App(tk.Tk):
         self.listbox.pack(side="left", fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
         # Caixa de tamanho fixo: trocar de processo não move nada na barra lateral
-        desc_box = Frame(left, height=DESC_HEIGHT)
+        desc_box = Frame(left)
         desc_box.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
         desc_box.pack_propagate(False)
         self.description_label = Label(desc_box, text="", style="Muted",
                                        wraplength=DESC_WRAP, justify="left")
         self.description_label.configure(anchor="nw")
         self.description_label.pack(fill="both", expand=True)
+        # Altura = a da maior descrição entre todos os processos (nunca corta o texto)
+        tallest = 0
+        for process in PROCESSES:
+            self.description_label.configure(text=process.description)
+            self.update_idletasks()
+            tallest = max(tallest, self.description_label.winfo_reqheight())
+        self.description_label.configure(text="")
+        desc_box.configure(height=tallest)
 
         # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
         # então o que fica embaixo (botões e histórico) nunca muda de posição.
