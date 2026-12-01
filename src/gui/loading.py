@@ -117,12 +117,10 @@ class BackgroundRunner:
             self.overlay.show()
 
     def _poll(self, ticket, outcome, on_done, on_error) -> None:
-        if not self._alive():            # a tela foi fechada enquanto o processo rodava
+        if not self._alive() or ticket != self._latest:  # tela fechada ou pedido substituído
             return
         if not outcome.get("done"):
             self.overlay.after(self.POLL, self._poll, ticket, outcome, on_done, on_error)
-            return
-        if ticket != self._latest:       # já existe um pedido mais novo: descarta este
             return
         if self._show_job is not None:
             self.overlay.after_cancel(self._show_job)
