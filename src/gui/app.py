@@ -43,7 +43,7 @@ ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
 PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
 ZOOM_STEP = 1.25       # fator de cada passo de zoom
 ZOOM_MAX = 32.0        # ampliação máxima (3200%)
-PARAMS_WIDTH = 290     # largura da caixa de parâmetros
+PARAMS_WIDTH = 270     # largura da caixa de parâmetros
 PARAM_PAD = 5          # espaço acima e abaixo de cada parâmetro
 TOOLTIP_DELAY = 600    # ms com o ponteiro parado até a dica aparecer
 
@@ -892,7 +892,7 @@ class App(tk.Tk):
 
         list_box = Frame(left)
         list_box.pack(fill="both", expand=True)
-        self.listbox = tk.Listbox(list_box, width=34, exportselection=False, activestyle="none")
+        self.listbox = tk.Listbox(list_box, width=29, exportselection=False, activestyle="none")
         list_scroll = ttk.Scrollbar(list_box, orient="vertical", command=self.listbox.yview)
         self.listbox.configure(yscrollcommand=list_scroll.set)
         list_scroll.pack(side="right", fill="y")
@@ -929,7 +929,7 @@ class App(tk.Tk):
         main = Frame(view.inner, style="Workspace", padding=6)
         main.pack(anchor="nw")
 
-        self.original_panel = Frame(main, padding=6, style="Workspace")
+        self.original_panel = Frame(main, padding=3, style="Workspace")
         self.original_panel.grid(row=0, column=0, sticky="n")
         Label(self.original_panel, text="Imagem original", style="Workspace").pack(
             anchor="w", pady=(0, 4))
@@ -941,7 +941,7 @@ class App(tk.Tk):
             lambda: ImageViewer(self, "Imagem original", self.original),
         )
 
-        self.input_panel = Frame(main, padding=6, style="Workspace")   # entrada atual
+        self.input_panel = Frame(main, padding=3, style="Workspace")   # entrada atual
         self.input_panel.grid(row=0, column=1, sticky="n")
         self.preview_title = Label(self.input_panel, style="Workspace")
         self.preview_title.pack(anchor="w", pady=(0, 4))
@@ -951,8 +951,8 @@ class App(tk.Tk):
         ttk.Button(self.input_panel, text="Ampliar", style="Workspace.TButton",
                    command=self.zoom_input).pack(anchor="w", pady=(6, 0))
 
-        self.out_panel = Frame(main, padding=6, style="Workspace")     # prévia
-        self.out_panel.grid(row=0, column=2, sticky="n", padx=10)
+        self.out_panel = Frame(main, padding=3, style="Workspace")     # prévia
+        self.out_panel.grid(row=0, column=2, sticky="n", padx=6)
         Label(self.out_panel, text="Prévia", style="Workspace").pack(
             anchor="w", pady=(0, 4))
         self.out_label = Label(self.out_panel, style="Workspace")
@@ -989,7 +989,7 @@ class App(tk.Tk):
         # Histórico
         steps = Frame(history_box)
         steps.pack(fill="both", expand=True)
-        self.history_list = tk.Listbox(steps, width=34, exportselection=False,
+        self.history_list = tk.Listbox(steps, width=30, exportselection=False,
                                        activestyle="none")
         scroll_y = ttk.Scrollbar(steps, orient="vertical", command=self.history_list.yview)
         scroll_x = ttk.Scrollbar(steps, orient="horizontal", command=self.history_list.xview)
