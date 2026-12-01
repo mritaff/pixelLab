@@ -19,7 +19,8 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 - [Como chamar os processos](#como-chamar-os-processos)
 - [Como adicionar um novo processo](#como-adicionar-um-novo-processo)
 - [Interface](#interface)
-- [Pontos em aberto](#pontos-em-aberto)
+- [Pontos em aberto e limitações](#pontos-em-aberto-e-limitações)
+- [Roteiro de avaliação](docs/ROTEIRO_AVALIACAO.md)
 - [Diretrizes para contribuição (pessoas e assistentes de IA)](#diretrizes-para-contribuição-pessoas-e-assistentes-de-ia)
 
 ---
@@ -28,23 +29,48 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 
 **Requisitos:**
 
-- Python **3.10 ou superior** (o código usa a sintaxe `tipo | None` em anotações avaliadas em tempo de execução)
-- `numpy`
-- `opencv-python`
-- `scipy` (FFT dos filtros de frequência, em `ops/frequency.py`)
+- Python **3.10 ou superior** (o CI e o executável são gerados com Python 3.12)
+- `numpy==2.2.6`
+- `opencv-python==4.11.0.86`
+- `scipy==1.15.3` (FFT dos filtros de frequência, em `ops/frequency.py`)
 - `tkinter` (vem com o Python no Windows e no macOS; no Linux pode ser preciso instalar, por exemplo `sudo apt install python3-tk`)
 
 **Instalação e execução:**
 
 ```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 cd src
 python main.py
 ```
 
-O `requirements.txt` deve listar `numpy`, `opencv-python` e `scipy`.
+No Windows PowerShell, crie e ative o ambiente com:
 
-Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `import theme`, `import loading`), então o programa deve ser executado **de dentro de `src/`**.
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+No Linux, instale também o pacote Tkinter da distribuição, se necessário. Os imports partem de `src/` (`core`, `ops` e `gui`), portanto o programa deve ser iniciado **de dentro de `src/`**.
+
+**Testes:** na raiz do repositório, com as dependências de desenvolvimento. A suíte cobre os processos e a leitura/gravação sem exigir um display:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+**Executável Windows:** o workflow `.github/workflows/build.yml` roda os testes e gera o `PixelLab.exe` ao publicar uma tag `v*` ou ao iniciar `workflow_dispatch`. Para compilar localmente no Windows:
+
+```powershell
+python -m pip install -r requirements-dev.txt pyinstaller pillow
+python -m pytest
+pyinstaller --onefile --windowed --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" src/main.py
+```
+
+Os executáveis publicados ficam na seção **Releases** do GitHub. `requirements-dev.txt` inclui o ambiente de execução e `pytest`; PyInstaller e Pillow são ferramentas de build, não dependências de runtime.
 
 ---
 
@@ -54,17 +80,24 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `impor
 .
 ├── README.md
 ├── requirements.txt       # dependências Python
+├── requirements-dev.txt   # requirements.txt + pytest
+├── docs/
+│   └── ROTEIRO_AVALIACAO.md
 └── src/
     ├── main.py            # ponto de entrada: inicia a interface
-    ├── gui/app.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
-    ├── theme.py           # aparência: cores, fontes e estilos (todas as cores ficam aqui)
-    ├── loading.py         # tela "Carregando filtro..." e execução em segundo plano
-    ├── assets/
-    │   └── icon.png       # ícone da janela
+    ├── assets/            # ícone e imagem decorativa
+    │   ├── icon.png
+    │   └── flower.png
+    ├── gui/
+    │   ├── __init__.py
+    │   ├── app.py         # interface Tkinter (categorias, prévia ao vivo, histórico)
+    │   ├── theme.py       # cores, fontes e estilos
+    │   └── loading.py     # tela "Carregando filtro..." e execução em segundo plano
     ├── core/              # infraestrutura: modelos, registro de processos, leitura/escrita
     │   ├── models.py      # ProcessResult, Param, Process, CATEGORIES
     │   ├── processes.py   # adaptadores run_*, lista PROCESSES (agrupada por categoria)
-    │   └── io.py          # load_image, save_image (+ utilitários antigos não usados)
+    │   ├── io.py          # load_image e save_image
+    │   └── paths.py       # caminhos de recursos para código e PyInstaller
     └── ops/               # funções de processamento puras (NumPy/OpenCV/SciPy)
         ├── color.py       # detecção de cinza, conversão, decomposição RGB/HSV
         ├── intensity.py   # limiarização, log, gama, equalização, fatiamento
@@ -73,6 +106,8 @@ Os imports são relativos à pasta `src/` (`from core...`, `from ops...`, `impor
         ├── restoration.py # mediana adaptativa
         └── spatial.py     # filtros espaciais (gaussiano, mediana, mínimo, máximo, aguçamento, Laplaciano, Sobel)
 ```
+
+`core/paths.py` resolve os arquivos em `src/assets/` durante a execução normal e dentro de `sys._MEIPASS` no executável PyInstaller.
 
 ---
 
@@ -99,8 +134,8 @@ ops/  →  core/processes.py  →  interface (gui/app.py, gui/loading.py)
 | Classe | Papel |
 |---|---|
 | `ProcessResult` | O que todo processo devolve à interface: `image` (saída principal, pode ser `None`), `images` (imagens acessórias), `histograms` (arrays de 256 posições) e `info` (métricas em texto). |
-| `Param` | Descreve um parâmetro ajustável: `name` (nome do argumento), `label` (texto exibido), `kind` (`"int"`, `"float"`, `"bool"`, `"choice"`), `default`, `min`, `max`, `step` e `choices`. |
-| `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`) e a `category` usada no dropdown e no menu da interface. |
+| `Param` | Descreve um parâmetro ajustável: `name` (nome do argumento), `label` (texto exibido), `kind` (`"int"`, `"float"`, `"bool"`, `"choice"`), `default`, `min`, `max`, `step` e `choices`. Valores numéricos têm slider e campo editável sincronizados. |
+| `Process` | Descreve um processo: `name` (nome no menu), `run` (função adaptadora), `params`, se está disponível para imagens em cinza (`gray`) e/ou coloridas (`color`), a `category` e a `description` mostrada na interface. |
 
 `models.py` também define `CATEGORIES`, a tupla com as categorias exibidas no dropdown e no menu Processos (hoje: `Decomposição`, `Transformação`, `Filtros`, `Frequência` e `Ruído`). A ordem da tupla é a ordem de exibição.
 
@@ -127,11 +162,12 @@ Todas as camadas assumem estas regras:
   - imagem colorida → array **3D** `(altura, largura, 3)`
 
   Uma imagem "cinza" salva com 3 canais iguais também vira 2D, e o canal alpha é descartado. Por isso, em todo o programa, **`image.ndim == 2` é o teste de "é cinza"**.
+- Imagens de 16 bits são convertidas para 8 bits dividindo os valores por 257; outros tipos numéricos também são convertidos para `uint8`.
 - **Indexação `image[y, x]`** (linha, coluna). O `shape` é `(altura, largura)`.
 - **Não modificar a imagem de entrada.** Fatias do NumPy são visões, então use `.copy()` quando for alterar valores.
 - **Cuidado com estouro de `uint8`**: `200 + 100` vira `44`. Faça contas em `float`/`int` e converta de volta com `np.clip` + `astype(np.uint8)`, ou use funções do OpenCV que saturam (`cv2.add` etc.).
 - **Transformações ponto a ponto** (em que o novo valor depende só do valor do pixel) devem usar `_apply_lut` de `ops/intensity.py`: calcula-se a curva para os 256 valores possíveis e aplica-se com `cv2.LUT`. É rápido e funciona em cinza e em cor (a curva é aplicada em cada canal).
-- **Formatos aceitos na leitura:** PNG, JPG/JPEG e WebP. Para formatos com perda, `load_image` aceita uma diferença de até 3 níveis entre canais ao detectar imagens cinza, e para JPEG aplica a rotação EXIF. **O resultado é sempre salvo em PNG** (sem perda).
+- **Formatos aceitos:** a leitura e a gravação aceitam PNG, JPG/JPEG e WebP. Para formatos com perda, `load_image` aceita uma diferença de até 3 níveis entre canais ao detectar imagens cinza, e para JPEG aplica a rotação EXIF. A interface oferece esses formatos ao salvar; prefira PNG quando quiser evitar perda.
 
 ---
 
@@ -151,7 +187,7 @@ Os nomes abaixo são os exibidos no menu. A coluna **Categoria** é a categoria 
 | Filtros | Média gaussiana | cinza e cor | tamanho do kernel (ímpar), sigma | Calcula a média ponderada dos pixels vizinhos, com pesos dados por uma função gaussiana bidimensional (pixels mais próximos do centro pesam mais). Serve para reduzir ruído e para atenuar aliasing antes de reduzir o tamanho de uma imagem. Com sigma = 0, o valor é calculado a partir do tamanho do kernel. |
 | Filtros | Mediana, Mínimo e Máximo | cinza e cor | tamanho do kernel (ímpar) | Aplica operações de vizinhança não lineares: o mediano remove ruídos estilo "sal e pimenta" preservando bordas; o mínimo (erosão) escurece a imagem e reduz regiões claras; o máximo (dilatação) clareia a imagem e expande regiões claras. |
 | Filtros | Máscara de aguçamento | cinza e cor | tamanho do kernel (ímpar), peso `w`, sigma | Realça detalhes somando à imagem a diferença entre ela e uma versão suavizada pela gaussiana: `g = f + w · (f − suavizada)`. Pesos altos geram halos e amplificam o ruído. |
-| Filtros | Realce por Laplaciano | cinza e cor | tamanho do kernel (ímpar, 3 a 31), peso `c` | `g = f − c · ∇²f` (sinal negativo porque o centro do kernel é negativo). O kernel tem todos os coeficientes 1 e o centro `1 − n²`; em 3×3 é o kernel de 8 vizinhos do Gonzalez. O Laplaciano é multiplicado por `8 / (n² − 1)` para que todas as janelas tenham a escala do 3×3 (com 3×3 e `c = 1`, é exatamente a fórmula do livro). Exibe também o **Laplaciano ajustado** (reescalado para [0, 255], com zero em cinza médio). Em cor, cada canal é realçado separadamente. |
+| Filtros | Realce por Laplaciano | cinza e cor | tamanho do kernel (ímpar, 3 a 31), peso `c` | `g = f − c · ∇²f` (sinal negativo porque o centro do kernel é negativo). O kernel tem todos os coeficientes 1 e o centro `1 − n²`; em 3×3 é o kernel de 8 vizinhos do Gonzalez. O Laplaciano é multiplicado por `8 / (n² − 1)` para que todas as janelas tenham a escala do 3×3 (com 3×3 e `c = 1`, é exatamente a fórmula do livro). Exibe também o **Laplaciano ajustado**, reescalado por min-máx para [0, 255], como no Gonzalez. Em cor, cada canal é realçado separadamente. |
 | Filtros | Gradiente de Sobel | cinza e cor | tamanho do kernel (3, 5 ou 7) | Calcula as derivadas `Gx` e `Gy` com os kernels de Sobel e a magnitude `M = √(Gx² + Gy²)`, que destaca as bordas. A saída principal é a magnitude reescalada para [0, 255]; `Gx` e `Gy` são exibidas como imagens acessórias (zero em cinza médio, positivo claro, negativo escuro), e a magnitude máxima real aparece nas informações. Imagens coloridas são convertidas para cinza antes, então o resultado é sempre em cinza. O limite de 3 a 7 é do `cv2.Sobel`. |
 | Filtros | Mediana adaptativa | cinza e cor | janela máxima (ímpar, 3 a 31) | Para cada pixel, a janela cresce a partir de 3×3 até a mediana não ser um impulso (`zmin < zmed < zmax`) ou atingir o tamanho máximo, caso em que a saída é `zmed`. Se a mediana serve, o pixel é preservado quando `zmin < zxy < zmax` e trocado por `zmed` caso contrário. Remove sal e pimenta preservando mais detalhes que a mediana comum. Em cor, cada canal é filtrado separadamente. Exibe a quantidade de valores alterados. |
 | Frequência | Passa-baixa e passa-alta gaussiano | cinza e cor | frequência de corte `D0` | Passa-baixa: `H = exp(−D² / 2·D0²)`, que suaviza a imagem sem ringing. Passa-alta: `1 − H`, que mantém bordas e detalhes. |
@@ -196,7 +232,7 @@ result = filter_spectrum(spectrum, H, image.shape)  # multiplicação por H e FF
 - **Transformações ponto a ponto:** tabela de 256 valores (`_apply_lut` + `cv2.LUT`).
 - **Filtros espaciais:** funções do OpenCV (`GaussianBlur`, `medianBlur`, `erode`, `dilate`, `boxFilter`, `Sobel`).
 
-### Tela de carregamento (`loading.py`)
+### Tela de carregamento (`gui/loading.py`)
 
 Processos pesados rodam **fora da thread da interface**, para a janela não travar:
 
@@ -324,7 +360,7 @@ Pronto: o processo aparece no menu, sob a categoria e em **Todos**, com os slide
 1. Acrescente o nome em `CATEGORIES`, em `core/models.py`. A posição na tupla define a posição no dropdown e no menu.
 2. Em `core/processes.py`, crie um bloco `*_in("Nome da categoria", ...)` com os processos.
 
-A categoria aparece sozinha. Se nenhum processo da categoria for válido para a imagem atual (por exemplo, só há processos de cor e a imagem é cinza), ela some do dropdown e seus itens ficam desabilitados no menu.
+A categoria aparece no dropdown mesmo quando nenhum processo dela é compatível com a imagem atual; seus processos incompatíveis ficam acinzentados na lista e desabilitados no menu **Processos**.
 
 ### Processo com saídas extras
 
@@ -358,7 +394,7 @@ Um processo que só gera imagens acessórias (como a decomposição RGB) devolve
 
 ### Mudanças no contrato
 
-Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não comportam, **adicione um campo com valor padrão** em `core/models.py` e trate-o na interface. Não altere o significado dos campos existentes nem crie formatos de retorno paralelos. Foi assim que `Process.category` foi introduzido: campo novo, com padrão `""`, sem quebrar nenhum `Process(...)` existente.
+Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não comportam, **adicione um campo com valor padrão** em `core/models.py` e trate-o na interface. Não altere o significado dos campos existentes nem crie formatos de retorno paralelos. `Process.category` e `Process.description` seguem esse padrão e não quebram construtores existentes.
 
 ---
 
@@ -366,24 +402,24 @@ Se um processo precisar de algo que `ProcessResult`, `Param` ou `Process` não c
 
 `gui/app.py` é a interface Tkinter do programa. A janela abre maximizada, com o ícone de `assets/icon.png` (se o arquivo faltar, usa o ícone padrão). Há três telas:
 
-1. **Início:** abre uma imagem (PNG, JPG, JPEG ou WebP).
+1. **Início:** apresenta o título **PixelLab**, o subtítulo **Laboratório de Processamento Digital de Imagens** e permite abrir uma imagem (PNG, JPG, JPEG ou WebP).
 2. **Processos** (tela principal):
    - um **dropdown de categoria** (**Todos**, **Decomposição**, **Transformação**, **Filtros**, **Frequência**, **Ruído**) acima da lista de processos, que filtra a lista;
    - à esquerda, o tamanho da entrada atual, se ela é em cinza, o checkbox para convertê-la para cinza (libera os processos exclusivos), a lista de processos e a descrição do processo selecionado;
-   - no centro, lado a lado, a **entrada atual** ("Imagem original" ou "Entrada atual (após N passos)") e a **Prévia** do resultado, com **Salvar prévia...**;
+   - no centro, a **Imagem original** permanece sempre visível. Sem histórico, ela aparece ao lado da **Prévia**; após aplicar passos, também aparece a **Entrada atual (após N passos)**. A prévia tem **Salvar prévia...**;
    - abaixo das imagens, as imagens acessórias (cada uma com **Salvar...**, mais **Salvar todas...**), os histogramas fornecidos pelo processo e as métricas;
-   - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
+   - à direita, o painel **Parâmetros** (controles montados a partir de `Param`: slider com campo numérico, checkbox ou lista), com **Aplicar** e **Restaurar**, e o painel **Histórico** (veja abaixo).
 3. **Passo:** revisão de um passo do histórico (duplo clique na lista). Mostra "Entrada" e "Filtrada" lado a lado, os parâmetros usados, as saídas acessórias e o botão **Salvar resultado...**.
 
 A **barra de menus** (Arquivo, Editar, Exibir, Processos e Ajuda) fica disponível em todas as telas, e o menu **Processos** tem um submenu por categoria. A **barra de status** no rodapé mostra a última ação e os dados da imagem. Um `*` no título indica alterações não salvas; nesse caso, abrir outra imagem, fechar ou sair pergunta antes se deve salvar.
 
 Atalhos: `Ctrl+O` abrir, `Ctrl+S` salvar, `Ctrl+W` fechar imagem, `Ctrl+Z` desfazer, `Ctrl+Y` ou `Ctrl+Shift+Z` refazer, `Ctrl+Enter` aplicar, `Esc` voltar da revisão de um passo, `F2` ampliar entrada, `F3` ampliar prévia, `F1` ajuda e `Ctrl+Q` sair.
 
-Os valores dos parâmetros de cada processo são lembrados. As imagens são reduzidas apenas para exibição; o tamanho máximo dos painéis principais acompanha a largura disponível e é recalculado ao redimensionar a janela. O processamento usa a imagem em tamanho original.
+Os valores dos parâmetros de cada processo são lembrados. Parâmetros numéricos têm um campo editável ao lado do slider: **Enter** ou perda de foco confirma, limita o valor à faixa do parâmetro e o ajusta ao passo; texto inválido restaura o valor anterior. Isso permite informar limiares e outros valores exatos. As imagens são reduzidas apenas para exibição; o tamanho máximo dos painéis principais acompanha a largura disponível (entre 260 e 640 px) e é recalculado ao redimensionar a janela. O processamento usa a imagem em tamanho original.
 
 O menu **Exibir → Mostrar histogramas** (desligado por padrão) mostra, abaixo das imagens, os histogramas da entrada atual e da prévia. Imagens cinza usam barras; imagens coloridas mostram as curvas B, G e R sobrepostas. Esses histogramas são calculados em segundo plano e não substituem os histogramas extras de processos como a equalização.
 
-A aparência (cores, fontes, sliders, checkboxes) fica toda em `theme.py`. Os `Frame` e `Label` do tema são do `tk`, e não do `ttk`, para a janela já nascer com a cor certa e a tela não piscar.
+A aparência (cores, fontes, sliders, campos numéricos e checkboxes) fica em `gui/theme.py`. Os `Frame` e `Label` do tema são do `tk`, e não do `ttk`, para a janela já nascer com a cor certa e a tela não piscar.
 
 As descrições dos processos ocupam uma área de altura reservada para que a lista e os controles não mudem de posição ao trocar a seleção. A flor decorativa é ocultada quando a altura do painel não permite exibi-la.
 
@@ -393,18 +429,18 @@ Clicar em qualquer imagem (ou usar **Ampliar**, `F2` e `F3`) abre uma janela com
 
 ### Prévia ao vivo
 
-- Ao selecionar um processo, a prévia é calculada com os parâmetros atuais, **em segundo plano**. Se passar de 150 ms, aparece a tela **"Carregando filtro..."** sobre a área das imagens (veja [Tela de carregamento](#tela-de-carregamento-loadingpy)).
+- Ao selecionar um processo, a prévia é calculada com os parâmetros atuais, **em segundo plano**. Se passar de 150 ms, aparece a tela **"Carregando filtro..."** sobre a área das imagens (veja a seção **Tela de carregamento**).
 - Ao mexer num parâmetro, a prévia é recalculada **150 ms depois do último ajuste** (`PREVIEW_DELAY`), para não calcular a cada passo do slider.
 - Se o usuário mexer de novo enquanto a prévia calcula, só o resultado do último ajuste é mostrado.
 - O resultado fica em cache por `(processo, valores)`: se nada mudou, o **Aplicar** reaproveita a prévia em vez de recalcular. Em processos aleatórios (ruídos), isso garante que o passo confirmado é exatamente o ruído que estava na prévia. O cache é invalidado quando a entrada muda (aplicar, desfazer, refazer, conversão para cinza).
 - Clicar em **Aplicar** (ou `Ctrl+Enter`, ou o **Aplicar** de uma imagem acessória) com a prévia ainda calculando **espera ela terminar** e então confirma o passo.
 - Se o processo gerar erro (por exemplo, `ValueError` de parâmetro inválido), a mensagem aparece embaixo da área das imagens.
-- A caixa de parâmetros tem altura fixa, calculada para o processo com mais parâmetros, para que o botão e as imagens não mudem de posição ao trocar de processo.
+- A caixa de parâmetros e a área da descrição têm altura reservada para que botões, lista e imagens não mudem de posição ao trocar de processo.
 
 ### Categorias
 
 - O dropdown e os submenus vêm de `CATEGORIES` e o filtro usa `Process.category`. A interface não conhece nenhum processo em particular.
-- Todas as categorias de `CATEGORIES` aparecem no dropdown. A lista mostra todos os processos da categoria; os incompatíveis com a imagem atual ficam acinzentados e não podem ser selecionados. Uma tentativa informa se o processo requer escala de cinza (e a conversão) ou imagem colorida.
+- Todas as categorias de `CATEGORIES` aparecem no dropdown. A lista mostra todos os processos da categoria; os incompatíveis com a imagem atual ficam acinzentados e não podem ser selecionados. Uma tentativa informa na barra de status se o processo está disponível apenas para cinza (marque a conversão) ou apenas para imagens coloridas.
 - Os itens incompatíveis também ficam desabilitados no menu **Processos**. Ao trocar de categoria, se o processo selecionado não pertencer a ela, a seleção é limpa.
 
 ### Encadeamento e histórico
@@ -426,7 +462,7 @@ No painel **Histórico**:
 Detalhes de comportamento:
 
 - Processos que só geram imagens acessórias (decomposição RGB/HSV) não têm prévia de saída e deixam o **Aplicar** principal desabilitado. Cada imagem acessória tem seu próprio **Aplicar**, que a coloca no histórico (por exemplo, "Decomposição RGB: R") e a torna a entrada atual.
-- A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor somem.
+- A lista de processos acompanha a entrada atual. Depois de uma limiarização ou de um gradiente de Sobel, por exemplo, a imagem passa a ser em cinza e os processos exclusivos de cor ficam desabilitados.
 - Ao confirmar um passo, o checkbox de conversão para cinza é desmarcado, pois o resultado já é a nova base.
 
 Implementação: cada passo é um `Step` (`gui/app.py`) com o processo, os parâmetros, o `ProcessResult`, a imagem de entrada e o estado anterior (usado pelo desfazer). `App.working` guarda a entrada atual, `App.original` a imagem carregada do disco e `App.preview_result` o resultado em cache que o **Aplicar** confirma. `App.pending_key` identifica a prévia que está sendo calculada em segundo plano e `App.preview_waiters` guarda o que fazer quando ela terminar (por exemplo, confirmar o passo).
@@ -440,11 +476,17 @@ Implementação: cada passo é um `Step` (`gui/app.py`) com o processo, os parâ
 
 ---
 
-## Pontos em aberto
+## Pontos em aberto e limitações
 
-- **Ambiente de execução:** já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
-- **Receita de processos:** uma extensão possível do histórico é exportá-lo como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
-- **Código legado:** `core/io.py` já contém apenas leitura e gravação de imagens; a seleção de arquivos e a exibição ficam na interface. `core/` não depende de Tkinter.
+- O histórico não é salvo como receita e só pode ser desfeito/refeito durante a sessão.
+- O workflow gera o executável Windows e o publica em Releases; a execução deve ser validada em outras máquinas e configurações antes da apresentação.
+- `core/io.py` concentra leitura e gravação de imagens. A seleção de arquivos e a exibição ficam na interface; `core/` não depende de Tkinter.
+
+## Autores
+
+- [Nome da pessoa autora 1]
+- [Nome da pessoa autora 2]
+- [Nome da pessoa autora 3]
 
 ---
 
