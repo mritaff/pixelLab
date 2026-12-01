@@ -827,19 +827,21 @@ class App(tk.Tk):
         self.show_screen()
 
     def open_file(self):
-        if not self.confirm_discard():
-            return
         path = filedialog.askopenfilename(title="Abrir imagem", filetypes=[
             ("Imagens", "*.png *.jpg *.jpeg *.webp"),
             ("PNG", "*.png"), ("JPEG", "*.jpg *.jpeg"), ("WebP", "*.webp"),
         ])
-        if not path:
-            return
+        if path:
+            self.open_path(path)
+
+    def open_path(self, path: str) -> bool:
+        if not self.confirm_discard():
+            return False
         try:
             image = load_image(path)
         except ValueError as e:
             messagebox.showerror("Erro", str(e))
-            return
+            return False
 
         self.close_viewers()
         self.path = path
@@ -849,6 +851,7 @@ class App(tk.Tk):
         self.process = None
         self.show_menu()
         self.notify(f"Imagem aberta: {path}")
+        return True
 
     # --- Tela 2: processos ------------------------------------------
 
