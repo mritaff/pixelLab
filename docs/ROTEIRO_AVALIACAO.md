@@ -61,7 +61,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** ajusta brilho e contraste por uma curva de potência.
 - **Fórmula/ideia:** `s = c · r^γ`, com `r` normalizado entre 0 e 1.
-- **Efeito de cada parâmetro:** `gain` (`c`) altera o ganho e pode saturar claros; `gamma` (`γ`) abaixo de 1 clareia e acima de 1 escurece.
+- **Efeito de cada parâmetro:** `gain` (`c`) e `gamma` (`γ`) variam de 0,01 a 10, com passo 0,01. O ganho altera a saturação; gama abaixo de 1 clareia e acima de 1 escurece.
 - **Resultado esperado:** tons escuros ou claros se expandem conforme a gama, sem alterar a geometria.
 - **Pergunta provável + resposta curta:** *Por que normalizar r?* Para aplicar a potência em uma escala de 0 a 1 e depois converter de volta para 0–255.
 
@@ -69,7 +69,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** expande os tons escuros e comprime os claros.
 - **Fórmula/ideia:** `s = c · log(1 + r)`, com escala `255/log(256)` para ganho unitário.
-- **Efeito de cada parâmetro:** `gain` (`c`) controla o ganho; valores maiores clareiam e podem saturar os tons claros.
+- **Efeito de cada parâmetro:** `gain` (`c`) varia de 0,01 a 10, com passo 0,01; valores maiores clareiam e podem saturar os tons claros.
 - **Resultado esperado:** detalhes em regiões escuras ficam mais visíveis.
 - **Pergunta provável + resposta curta:** *Por que a transformação log ajuda em regiões escuras?* A inclinação da curva é maior para intensidades pequenas.
 
@@ -87,7 +87,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** realça detalhes e bordas ao adicionar o componente de alta frequência.
 - **Fórmula/ideia:** `g = f + w · (f − suavizada)`.
-- **Efeito de cada parâmetro:** `ksize` define a vizinhança da suavização; `weight` (`w`) controla a força do realce; `sigma` controla a Gaussiana e zero seleciona o valor automático.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 1 a 51; `weight` (`w`) varia de 0 a 10 e `sigma` de 0 a 10, ambos com passo 0,01. Sigma zero seleciona o valor automático.
 - **Resultado esperado:** detalhes ficam mais nítidos; peso excessivo pode produzir halos e amplificar ruído.
 - **Pergunta provável + resposta curta:** *Por que pesos altos geram halos?* A diferença entre imagem e versão suavizada é amplificada demais perto das bordas.
 
@@ -95,7 +95,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** aplica o máximo da vizinhança em cada pixel.
 - **Fórmula/ideia:** operação morfológica de dilatação com elemento retangular.
-- **Efeito de cada parâmetro:** `ksize` define o tamanho da janela; janelas maiores expandem mais as regiões claras.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 1 a 51; janelas maiores expandem mais as regiões claras.
 - **Resultado esperado:** áreas claras e pontos brilhantes aumentam, enquanto detalhes escuros diminuem.
 - **Pergunta provável + resposta curta:** *Por que o nome máximo?* Cada pixel de saída recebe o maior valor encontrado na janela.
 
@@ -103,7 +103,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** suaviza a imagem com uma média ponderada.
 - **Fórmula/ideia:** convolução com kernel gaussiano; pixels próximos ao centro recebem mais peso.
-- **Efeito de cada parâmetro:** `ksize` define a dimensão ímpar do kernel; `sigma` controla a dispersão da Gaussiana e zero usa o valor automático.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 1 a 51; `sigma` varia de 0 a 10, com passo 0,01, e zero usa o valor automático.
 - **Resultado esperado:** ruído e detalhes finos são atenuados; kernels maiores suavizam áreas maiores.
 - **Pergunta provável + resposta curta:** *Por que não é uma média uniforme?* A Gaussiana dá maior peso aos pixels próximos do centro.
 
@@ -111,7 +111,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** substitui cada pixel pela mediana da vizinhança.
 - **Fórmula/ideia:** filtro não linear de ordem estatística.
-- **Efeito de cada parâmetro:** `ksize` define o tamanho ímpar da janela; janelas maiores removem mais ruído, mas podem apagar detalhes.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 1 a 51; janelas maiores removem mais ruído, mas podem apagar detalhes.
 - **Resultado esperado:** ruído sal e pimenta diminui mantendo bordas melhor que uma média.
 - **Pergunta provável + resposta curta:** *Por que a mediana preserva bordas?* Ela escolhe um valor real da vizinhança, sem misturar os dois lados da borda como uma média.
 
@@ -119,7 +119,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** escolhe uma janela localmente para remover impulsos e preservar detalhes.
 - **Fórmula/ideia:** aumenta a janela até `zmin < zmed < zmax`; então preserva `zxy` se estiver entre os extremos, caso contrário usa `zmed`.
-- **Efeito de cada parâmetro:** `max_ksize` limita o maior tamanho ímpar da janela; limites maiores tratam densidades de ruído maiores, com mais custo.
+- **Efeito de cada parâmetro:** `max_ksize` varia de 3 a 51, sempre ímpar; limites maiores tratam densidades de ruído maiores, com mais custo.
 - **Resultado esperado:** impulsos são substituídos por medianas locais e áreas sem ruído permanecem mais preservadas.
 - **Pergunta provável + resposta curta:** *Por que a janela cresce?* Para encontrar uma mediana válida quando a vizinhança pequena também está contaminada.
 
@@ -127,7 +127,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** aplica o menor valor da vizinhança em cada pixel.
 - **Fórmula/ideia:** operação morfológica de erosão com elemento retangular.
-- **Efeito de cada parâmetro:** `ksize` define o tamanho da janela; janelas maiores reduzem mais regiões claras.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 1 a 51; janelas maiores reduzem mais regiões claras.
 - **Resultado esperado:** regiões claras encolhem e a imagem tende a escurecer.
 - **Pergunta provável + resposta curta:** *Qual a relação com erosão?* A erosão em escala de cinza seleciona o mínimo local.
 
@@ -135,7 +135,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** realça detalhes usando a segunda derivada espacial.
 - **Fórmula/ideia:** `g = f − c · ∇²f`; o Laplaciano é normalizado para a escala do kernel 3×3.
-- **Efeito de cada parâmetro:** `ksize` define a janela ímpar; `weight` (`c`) controla a intensidade do realce.
+- **Efeito de cada parâmetro:** `ksize` é ímpar de 3 a 51; `weight` (`c`) varia de 0 a 5, com passo 0,01.
 - **Resultado esperado:** bordas e detalhes ficam mais nítidos; uma imagem acessória mostra o Laplaciano reescalado por min-máx para [0, 255].
 - **Pergunta provável + resposta curta:** *Por que subtrair o Laplaciano?* O kernel usado tem centro negativo, e a subtração produz o realce desejado.
 
@@ -145,7 +145,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** preserva mudanças rápidas e atenua componentes suaves.
 - **Fórmula/ideia:** `H = 1 − 1/(1 + (D/D0)^(2n))`.
-- **Efeito de cada parâmetro:** `d0` define a frequência de corte; `order` (`n`) controla a inclinação, e ordens maiores tornam o corte mais abrupto.
+- **Efeito de cada parâmetro:** `d0` define a frequência de corte; `order` (`n`) varia de 1 a 20 e controla a inclinação. Ordens maiores tornam o corte mais abrupto.
 - **Resultado esperado:** bordas e detalhes são realçados; o resultado principal satura valores negativos e uma imagem acessória mostra a versão ajustada.
 - **Pergunta provável + resposta curta:** *O que muda ao aumentar a ordem?* O corte fica mais abrupto e pode aumentar ringing.
 
@@ -161,7 +161,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** atenua altas frequências para suavizar a imagem.
 - **Fórmula/ideia:** `H = 1/(1 + (D/D0)^(2n))`.
-- **Efeito de cada parâmetro:** `d0` define a frequência de corte; `order` controla quão abrupta é a transição.
+- **Efeito de cada parâmetro:** `d0` define a frequência de corte; `order` varia de 1 a 20 e controla quão abrupta é a transição.
 - **Resultado esperado:** ruído e detalhes finos diminuem; ordens maiores podem produzir ringing mais visível.
 - **Pergunta provável + resposta curta:** *Qual o efeito de D0 maior?* Mais frequências passam, então a imagem fica menos suavizada.
 
@@ -179,7 +179,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** adiciona ruído aleatório normalmente distribuído.
 - **Fórmula/ideia:** `g(x,y) = f(x,y) + η(x,y)`, com `η ~ N(μ, σ²)`; a saída é saturada em [0, 255].
-- **Efeito de cada parâmetro:** `sigma` controla a intensidade; `mean` desloca o ruído e pode clarear ou escurecer a imagem.
+- **Efeito de cada parâmetro:** `sigma` varia de 0 a 255 e `mean` de −255 a 255, ambos com passo 0,1. Sigma controla a intensidade; a média desloca o ruído.
 - **Resultado esperado:** granulação aleatória; a interface informa média e desvio padrão do ruído efetivo.
 - **Pergunta provável + resposta curta:** *O que significa sigma?* É o desvio padrão da distribuição, que controla a dispersão dos valores de ruído.
 
@@ -187,7 +187,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** substitui pixels escolhidos aleatoriamente por branco.
 - **Fórmula/ideia:** cada pixel selecionado recebe intensidade 255.
-- **Efeito de cada parâmetro:** `density` define a fração de pixels afetados.
+- **Efeito de cada parâmetro:** `density` varia de 0 a 1, com passo 0,001, e define a fração de pixels afetados.
 - **Resultado esperado:** pontos brancos aleatórios; em cor, o pixel inteiro fica branco.
 - **Pergunta provável + resposta curta:** *Qual é o valor do sal?* 255, o máximo da faixa de 8 bits.
 
@@ -195,7 +195,7 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** substitui pixels escolhidos aleatoriamente por preto.
 - **Fórmula/ideia:** cada pixel selecionado recebe intensidade 0.
-- **Efeito de cada parâmetro:** `density` define a fração de pixels afetados.
+- **Efeito de cada parâmetro:** `density` varia de 0 a 1, com passo 0,001, e define a fração de pixels afetados.
 - **Resultado esperado:** pontos pretos aleatórios; em cor, o pixel inteiro fica preto.
 - **Pergunta provável + resposta curta:** *Qual é o valor da pimenta?* 0, o mínimo da faixa de 8 bits.
 
@@ -203,6 +203,6 @@ Este roteiro cobre todos os processos registrados em `PROCESSES`. Use imagens de
 
 - **O que faz:** substitui pixels por impulsos brancos ou pretos.
 - **Fórmula/ideia:** seleciona uma fração determinada por `density` e divide os impulsos entre 255 e 0.
-- **Efeito de cada parâmetro:** `density` controla a quantidade de pixels afetados; `salt_ratio` define a proporção de sal entre os afetados (o restante é pimenta).
+- **Efeito de cada parâmetro:** `density` varia de 0 a 1, com passo 0,001; `salt_ratio` varia de 0 a 1, com passo 0,01, e define a proporção de sal.
 - **Resultado esperado:** pontos claros e escuros; a interface informa a quantidade de cada tipo.
 - **Pergunta provável + resposta curta:** *O que significa proporção de sal 0,5?* Metade dos pixels afetados recebe 255 e a outra metade recebe 0, em média.

@@ -61,6 +61,45 @@ def test_small_images_support_largest_spatial_windows():
                 assert_result_shape(result, image)
 
 
+def test_requested_parameter_ranges_and_steps():
+    expected = {
+        "Transformação logarítmica": {"gain": (0.01, 10, 0.01)},
+        "Transformação de potência": {
+            "gain": (0.01, 10, 0.01), "gamma": (0.01, 10, 0.01),
+        },
+        "Máscara de aguçamento": {
+            "ksize": (1, 51, 2), "weight": (0.0, 10.0, 0.01), "sigma": (0, 10, 0.01),
+        },
+        "Média gaussiana": {"ksize": (1, 51, 2), "sigma": (0, 10, 0.01)},
+        "Mediana": {"ksize": (1, 51, 2)},
+        "Mínimo": {"ksize": (1, 51, 2)},
+        "Máximo": {"ksize": (1, 51, 2)},
+        "Mediana adaptativa": {"max_ksize": (3, 51, 2)},
+        "Realce por Laplaciano": {
+            "ksize": (3, 51, 2), "weight": (0.0, 5.0, 0.01),
+        },
+        "Passa-alta Butterworth": {"order": (1, 20, 1)},
+        "Passa-baixa Butterworth": {"order": (1, 20, 1)},
+        "Ruído gaussiano": {
+            "sigma": (0, 255, 0.1), "mean": (-255, 255, 0.1),
+        },
+        "Ruído sal": {"density": (0, 1, 0.001)},
+        "Ruído pimenta": {"density": (0, 1, 0.001)},
+        "Ruído sal e pimenta": {
+            "density": (0, 1, 0.001), "salt_ratio": (0, 1, 0.01),
+        },
+    }
+    by_name = {process.name: process for process in PROCESSES}
+    for process_name, parameters in expected.items():
+        process = by_name[process_name]
+        actual = {
+            param.name: (param.min, param.max, param.step)
+            for param in process.params
+        }
+        for param_name, bounds in parameters.items():
+            assert actual[param_name] == bounds
+
+
 def test_registration_categories_names_and_run_parameters():
     names = [process.name for process in PROCESSES]
     assert len(names) == len(set(names))

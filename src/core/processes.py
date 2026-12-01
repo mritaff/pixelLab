@@ -215,11 +215,11 @@ PROCESSES = [
         Param("k", "Limiar k", "int", default=128, min=0, max=255),
     ]),
     Process("Transformação de potência", run_gamma, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
-        Param("gamma", "Gama γ", "float", default=1.0, min=0.1, max=5, step=0.1),
+        Param("gain", "Ganho c", "float", default=1.0, min=0.01, max=10, step=0.01),
+        Param("gamma", "Gama γ", "float", default=1.0, min=0.01, max=10, step=0.01),
     ]),
     Process("Transformação logarítmica", run_log, [
-        Param("gain", "Ganho c", "float", default=1.0, min=0.1, max=5, step=0.1),
+        Param("gain", "Ganho c", "float", default=1.0, min=0.01, max=10, step=0.01),
     ]),
 
     ),
@@ -230,29 +230,29 @@ PROCESSES = [
         Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=7, step=2),  # OpenCV só aceita 3, 5 e 7
     ]),
     Process("Máscara de aguçamento", run_unsharp, [
-        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
-        Param("weight", "Peso", "float", default=0.5, min=0.0, max=5.0, step=0.1), # Pesos altos podem gerar halos e amplificar o ruído.
-        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1),
+        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=51, step=2),
+        Param("weight", "Peso", "float", default=0.5, min=0.0, max=10.0, step=0.01), # Pesos altos podem gerar halos e amplificar o ruído.
+        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.01),
     ]),
     Process("Máximo", run_max, [
-        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=51, step=2)
     ]),
     Process("Média gaussiana", run_gaussian, [
-        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=31, step=2),
-        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.1)
+        Param("ksize", "Tamanho do kernel", "int", default=5, min=1, max=51, step=2),
+        Param("sigma", "Sigma σ (0 = auto)", "float", default=0, min=0, max=10, step=0.01)
     ]),
     Process("Mediana", run_median, [
-        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=51, step=2)
     ]),
     Process("Mediana adaptativa", run_adaptive_median, [
-        Param("max_ksize", "Janela máxima", "int", default=7, min=3, max=31, step=2),
+        Param("max_ksize", "Janela máxima", "int", default=7, min=3, max=51, step=2),
     ]),
     Process("Mínimo", run_min, [
-        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=31, step=2)
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=1, max=51, step=2)
     ]),
     Process("Realce por Laplaciano", run_laplacian, [
-        Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=31, step=2),
-        Param("weight", "Peso c", "float", default=1.0, min=0.0, max=3.0, step=0.1),
+        Param("ksize", "Tamanho do kernel", "int", default=3, min=3, max=51, step=2),
+        Param("weight", "Peso c", "float", default=1.0, min=0.0, max=5.0, step=0.01),
     ]),
     ),
 
@@ -260,14 +260,14 @@ PROCESSES = [
     *_in("Frequência",
     Process("Passa-alta Butterworth", run_butterworth_highpass, [
         Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
-        Param("order", "Ordem n", "int", default=2, min=1, max=10, step=1),
+        Param("order", "Ordem n", "int", default=2, min=1, max=20, step=1),
     ]),
     Process("Passa-alta gaussiano", run_gaussian_highpass, [
         Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
     ]),
     Process("Passa-baixa Butterworth", run_butterworth_lowpass, [
         Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
-        Param("order", "Ordem n", "int", default=2, min=1, max=10, step=1),
+        Param("order", "Ordem n", "int", default=2, min=1, max=20, step=1),
     ]),
     Process("Passa-baixa gaussiano", run_gaussian_lowpass, [
         Param("d0", "Freq. de corte D0", "int", default=60, min=1, max=1000, step=1),
@@ -277,18 +277,18 @@ PROCESSES = [
     # --- Ruídos ---
     *_in("Ruído",
     Process("Ruído gaussiano", run_gaussian_noise, [
-        Param("sigma", "Intensidade (desvio padrão σ)", "float", default=20, min=0, max=100, step=1),
-        Param("mean", "Média μ", "float", default=0, min=-100, max=100, step=1),
+        Param("sigma", "Intensidade (desvio padrão σ)", "float", default=20, min=0, max=255, step=0.1),
+        Param("mean", "Média μ", "float", default=0, min=-255, max=255, step=0.1),
     ]),
     Process("Ruído sal", run_salt, [
-        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
+        Param("density", "Densidade", "float", default=0.05, min=0, max=1, step=0.001),
     ]),
     Process("Ruído pimenta", run_pepper, [
-        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
+        Param("density", "Densidade", "float", default=0.05, min=0, max=1, step=0.001),
     ]),
     Process("Ruído sal e pimenta", run_salt_and_pepper, [
-        Param("density", "Densidade", "float", default=0.05, min=0, max=0.5, step=0.01),
-        Param("salt_ratio", "Proporção de sal", "float", default=0.5, min=0, max=1, step=0.05),
+        Param("density", "Densidade", "float", default=0.05, min=0, max=1, step=0.001),
+        Param("salt_ratio", "Proporção de sal", "float", default=0.5, min=0, max=1, step=0.01),
     ]),
     ),
 ]

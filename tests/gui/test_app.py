@@ -10,7 +10,7 @@ from PIL import ImageGrab
 
 from core.io import load_image, save_image
 from core.processes import PROCESSES
-from gui.app import App, ScrollFrame, describe_values
+from gui.app import App, ScrollFrame, Slider, describe_values
 from gui.logic import unavailable_reason
 
 
@@ -281,6 +281,29 @@ def test_interface_polish(app):
     message = app.status.cget("text")
     assert message.startswith("Não foi possível gerar a prévia.")
     assert "traceback" not in message.lower()
+
+
+def test_numeric_entry_and_slider_keep_mill_precision(app):
+    process = next(p for p in PROCESSES if p.name == "Ruído sal")
+    app.choose_process(process)
+    pump(app)
+    entry = numeric_entries(app)[0]
+    entry.focus_force()
+    app.update()
+    entry.delete(0, "end")
+    entry.insert(0, "0.001")
+    entry.event_generate("<KeyPress-Return>")
+    app.update()
+    assert app.get_values()["density"] == 0.001
+    assert entry.get() == "0.001"
+
+    slider = next(
+        widget for widget in widgets_below(app.params_frame)
+        if isinstance(widget, Slider)
+    )
+    slider.move_to(0.002)
+    assert app.get_values()["density"] == 0.002
+    assert entry.get() == "0.002"
 
 
 LAYOUT_SCENARIOS = (
