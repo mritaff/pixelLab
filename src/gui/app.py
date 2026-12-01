@@ -31,7 +31,7 @@ from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.paths import resource_path
 from core.processes import PROCESSES
-from gui.logic import history_label, main_image_size, snap_to_step, unavailable_reason
+from gui.logic import history_label, snap_to_step, unavailable_reason
 from gui.loading import BackgroundRunner, LoadingOverlay
 
 APP_NAME = "PixelLab"
@@ -39,8 +39,14 @@ ICON_PATH = resource_path("assets/icon.png")
 FLOWER_PATH = resource_path("assets/flower.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
-MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
-MIN_MAIN_SIZE = 200
+BASE_SIZE = 280        # tamanho base do quadro das imagens principais (px)
+IMAGE_SCALE = 1.25     # escala de exibição das imagens (1.25 = 350 px; 1.5 = 420 px)
+MAIN_SIZE = round(BASE_SIZE * IMAGE_SCALE)   # tamanho FIXO do quadro (px)
+SLOT_HEIGHT = MAIN_SIZE + 40   # quadro da imagem + espaço dos botões
+MIN_MAIN_SIZE = MAIN_SIZE
+BUTTON_ROOM = 40       # espaço reservado no quadro, abaixo da imagem, para os botões
+HEAD_HEIGHT = 54       # altura fixa do cabeçalho (título + parâmetros) de cada painel de imagem
+DESC_WRAP = 230        # largura fixa (px) do texto da descrição
 ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
 PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
 ZOOM_STEP = 1.25       # fator de cada passo de zoom
@@ -133,6 +139,13 @@ def describe_values(process: Process, values: dict) -> str:
     labels = {p.name: p.label for p in process.params}
     return "   ".join(f"{labels[k]} = {round(v, 2) if isinstance(v, float) else v}"
                       for k, v in values.items())
+
+
+def fixed_frame(parent, width: int, height: int) -> Frame:
+    """Frame com tamanho fixo: o conteúdo não o redimensiona (o excesso é cortado)."""
+    frame = Frame(parent, style="Workspace", width=width, height=height)
+    frame.pack_propagate(False)
+    return frame
 
 
 class ScrollFrame(Frame):
@@ -832,6 +845,14 @@ class App(tk.Tk):
         Tooltip(close, tip)
         return bar
 
+    @staticmethod
+    def stick_below(label, widget):
+        """Mantém `widget` logo abaixo da imagem do `label`, qualquer que seja o tamanho dela."""
+        def follow(event):
+            widget.place(x=0, y=event.height + 6)
+        label.bind("<Configure>", follow)
+        widget.place(x=0, y=MAIN_SIZE + 6)
+
     def image_panel(self, parent, title, image, size):
         frame = Frame(parent, padding=6, style="Workspace")
         Label(frame, text=title, style="Workspace").pack(anchor="w", pady=(0, 4))
@@ -909,7 +930,6 @@ class App(tk.Tk):
         center = Frame(body, style="Workspace")
         center.pack(side="left", fill="both", expand=True)
         self.center = center
-        center.bind("<Configure>", self.schedule_main_resize, add="+")
         self.document_tab(center, os.path.basename(self.path), self.close_image,
                           "Fechar imagem (Ctrl+W)")
 
@@ -953,10 +973,22 @@ class App(tk.Tk):
         list_scroll.pack(side="right", fill="y")
         self.listbox.pack(side="left", fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
-        self.description_label = Label(
-            left, text="", style="Muted", wraplength=230, height=6, justify="left")
-        self.description_label.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
-        left.bind("<Configure>", self.update_description_wraplength, add="+")
+        # Caixa de tamanho fixo: trocar de processo não move nada na barra lateral
+        desc_box = Frame(left)
+        desc_box.pack(side="bottom", fill="x", padx=6, pady=(4, 0))
+        desc_box.pack_propagate(False)
+        self.description_label = Label(desc_box, text="", style="Muted",
+                                       wraplength=DESC_WRAP, justify="left")
+        self.description_label.configure(anchor="nw")
+        self.description_label.pack(fill="both", expand=True)
+        # Altura = a da maior descrição entre todos os processos (nunca corta o texto)
+        tallest = 0
+        for process in PROCESSES:
+            self.description_label.configure(text=process.description)
+            self.update_idletasks()
+            tallest = max(tallest, self.description_label.winfo_reqheight())
+        self.description_label.configure(text="")
+        desc_box.configure(height=tallest)
 
         # Parâmetros: a caixa tem altura FIXA, calculada para o processo com mais parâmetros,
         # então o que fica embaixo (botões e histórico) nunca muda de posição.
@@ -987,11 +1019,14 @@ class App(tk.Tk):
 
         self.original_panel = Frame(main, padding=3, style="Workspace")
         self.original_panel.grid(row=0, column=0, sticky="n")
-        Label(self.original_panel, text="Imagem original", style="Workspace").pack(
-            anchor="w", pady=(0, 4))
-        self.original_label = Label(self.original_panel, style="Workspace")
+        head = fixed_frame(self.original_panel, MAIN_SIZE, HEAD_HEIGHT)
+        head.pack(anchor="w")
+        Label(head, text="Imagem original", style="Workspace").pack(anchor="w")
+        slot = fixed_frame(self.original_panel, MAIN_SIZE, SLOT_HEIGHT)
+        slot.pack(anchor="w")
+        self.original_label = Label(slot, style="Workspace")
         set_photo(self.original_label, self.original, self.main_size)
-        self.original_label.pack()
+        self.original_label.place(relx=0, rely=0, anchor="nw")
         self.make_clickable(
             self.original_label,
             lambda: ImageViewer(self, "Imagem original", self.original),
@@ -999,25 +1034,34 @@ class App(tk.Tk):
 
         self.input_panel = Frame(main, padding=3, style="Workspace")   # entrada atual
         self.input_panel.grid(row=0, column=1, sticky="n")
-        self.preview_title = Label(self.input_panel, style="Workspace")
-        self.preview_title.pack(anchor="w", pady=(0, 4))
-        self.preview = Label(self.input_panel, style="Workspace")
-        self.preview.pack()
+        head = fixed_frame(self.input_panel, MAIN_SIZE, HEAD_HEIGHT)
+        head.pack(anchor="w")
+        self.preview_title = Label(head, style="Workspace")
+        self.preview_title.pack(anchor="w")
+        slot = fixed_frame(self.input_panel, MAIN_SIZE, SLOT_HEIGHT)
+        slot.pack(anchor="w")
+        self.preview = Label(slot, style="Workspace")
+        self.preview.place(relx=0, rely=0, anchor="nw")
         self.make_clickable(self.preview, self.zoom_input)
-        ttk.Button(self.input_panel, text="Ampliar", style="Workspace.TButton",
-                   command=self.zoom_input).pack(anchor="w", pady=(6, 0))
+        zoom_in = ttk.Button(slot, text="Ampliar", style="Workspace.TButton",
+                             command=self.zoom_input)
+        self.stick_below(self.preview, zoom_in)
 
         self.out_panel = Frame(main, padding=3, style="Workspace")     # prévia
         self.out_panel.grid(row=0, column=2, sticky="n", padx=6)
-        self.out_title = Label(self.out_panel, style="Workspace")
-        self.out_title.pack(anchor="w", pady=(0, PAD_S))
-        self.out_params = Label(self.out_panel, style="WorkspaceMutedSmall")
-        self.out_params.pack(anchor="w", fill="x", pady=(0, PAD_M))
-        self.out_label = Label(self.out_panel, style="Workspace")
-        self.out_label.pack()
+        head = fixed_frame(self.out_panel, MAIN_SIZE, HEAD_HEIGHT)
+        head.pack(anchor="w")
+        self.out_title = Label(head, style="Workspace")
+        self.out_title.pack(anchor="w", pady=(0, 2))
+        self.out_params = Label(head, style="WorkspaceMutedSmall", justify="left")
+        self.out_params.pack(anchor="w", fill="x")
+        slot = fixed_frame(self.out_panel, MAIN_SIZE, SLOT_HEIGHT)
+        slot.pack(anchor="w")
+        self.out_label = Label(slot, style="Workspace", wraplength=MAIN_SIZE - 20, justify="center")
+        self.out_label.place(relx=0, rely=0, anchor="nw")
         self.make_clickable(self.out_label, self.zoom_output)
-        out_buttons = Frame(self.out_panel, style="Workspace")
-        out_buttons.pack(anchor="w", pady=(6, 0))
+        out_buttons = Frame(slot, style="Workspace")
+        self.stick_below(self.out_label, out_buttons)
         ttk.Button(out_buttons, text="Ampliar", style="Workspace.TButton",
                    command=self.zoom_output).pack(side="left")
         ttk.Button(out_buttons, text="Salvar prévia...", style="Workspace.TButton",
@@ -1137,7 +1181,6 @@ class App(tk.Tk):
         self.preview.configure(image=photo)
         self.preview.image = photo
         self.update_viewer("input", self.image)
-        self.schedule_main_resize()
         self.refresh_histogram_display()
 
         self.category_box.configure(values=(ALL, *CATEGORIES))
@@ -1273,9 +1316,8 @@ class App(tk.Tk):
         else:
             title = f"Prévia: {self.process.name}"
             values_text = describe_values(self.process, self.get_values())
-        wraplength = max(1, self.main_size)
-        self.out_title.configure(text=title, wraplength=wraplength)
-        self.out_params.configure(text=values_text, wraplength=wraplength)
+        self.out_title.configure(text=title, wraplength=0)   # uma linha só (o excesso é cortado)
+        self.out_params.configure(text=values_text, wraplength=MAIN_SIZE)
 
     def update_flower_visibility(self, _event=None):
         if self.flower_label is None:
@@ -1285,11 +1327,6 @@ class App(tk.Tk):
             self.flower_label.pack(side="bottom", pady=(8, 0), before=self.size_label)
         elif not fits and self.flower_label.winfo_manager():
             self.flower_label.pack_forget()
-
-    def update_description_wraplength(self, _event=None):
-        if hasattr(self, "description_label"):
-            self.description_label.configure(
-                wraplength=max(1, self.process_left.winfo_width() - 12))
 
     def commit_numeric(self, param, var, field, event=None):
         """Valida, limita e ajusta o valor digitado ao passo do parâmetro."""
@@ -1484,31 +1521,6 @@ class App(tk.Tk):
 
         display(self.histogram_input_label, input_hist)
         display(self.histogram_preview_label, preview_hist)
-
-    def schedule_main_resize(self, _event=None):
-        if self.screen != "menu":
-            return
-        if self.main_resize_job is not None:
-            self.after_cancel(self.main_resize_job)
-        self.main_resize_job = self.after(120, self.resize_main_images)
-
-    def resize_main_images(self):
-        self.main_resize_job = None
-        if self.screen != "menu" or not self.original_label.winfo_exists():
-            return
-        panels = max(1, sum(panel.winfo_ismapped() for panel in (
-            self.original_panel, self.input_panel, self.out_panel)))
-        self.main_size = main_image_size(
-            self.center.winfo_width(), self.center.winfo_height(), panels)
-        self.refresh_preview_heading()
-        set_photo(self.original_label, self.original, self.main_size)
-        set_photo(self.preview, self.image, self.main_size)
-        if self.preview_result is not None and self.preview_result.image is not None:
-            set_photo(self.out_label, self.preview_result.image, self.main_size)
-        if self.outputs is not None:
-            self.outputs.fill()
-        if self.current_histograms is not None:
-            self.display_histograms(*self.current_histograms)
 
     def apply(self):
         """Confirma a prévia atual: ela entra na pilha e vira a entrada do próximo processo."""
