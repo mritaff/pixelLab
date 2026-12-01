@@ -39,6 +39,7 @@ FLOWER_PATH = resource_path("assets/flower.png")
 
 ALL = "Todos"         # opção do filtro de categorias que mostra tudo
 MAIN_SIZE = 420        # tamanho máximo das imagens principais (px)
+MIN_MAIN_SIZE = 200
 ACCESSORY_SIZE = 240   # tamanho máximo das imagens acessórias
 PREVIEW_DELAY = 150    # ms de espera após o último ajuste antes de recalcular a prévia
 ZOOM_STEP = 1.25       # fator de cada passo de zoom
@@ -462,7 +463,7 @@ class App(tk.Tk):
         self.pending_key = None                    # (processo, valores) da prévia que está sendo calculada
         self.preview_waiters = []                  # o que fazer quando a prévia atual ficar pronta
         self.runner = None                         # roda os processos em segundo plano
-        self.main_size = MAIN_SIZE
+        self.main_size = MIN_MAIN_SIZE
         self.main_resize_job = None
 
         self.params_process = None                 # processo com controles na caixa de parâmetros
@@ -858,6 +859,7 @@ class App(tk.Tk):
     def show_menu(self):
         self.new_screen()
         self.screen = "menu"
+        self.main_size = MIN_MAIN_SIZE
 
         # Painéis laterais e, no meio, o documento. Os vãos entre eles mostram a cor Gap.
         body = Frame(self.container, style="Gap")
@@ -954,7 +956,7 @@ class App(tk.Tk):
         Label(self.original_panel, text="Imagem original", style="Workspace").pack(
             anchor="w", pady=(0, 4))
         self.original_label = Label(self.original_panel, style="Workspace")
-        set_photo(self.original_label, self.original, MAIN_SIZE)
+        set_photo(self.original_label, self.original, self.main_size)
         self.original_label.pack()
         self.make_clickable(
             self.original_label,
@@ -1435,8 +1437,8 @@ class App(tk.Tk):
         panels = max(1, sum(panel.winfo_ismapped() for panel in (
             self.original_panel, self.input_panel, self.out_panel)))
         available = max(self.center.winfo_width() - 48, 0)
-        size_w = min(max(int(available / panels), 200), 640)
-        size_h = min(max(int(self.center.winfo_height() * 0.5), 200), 640)
+        size_w = min(max(int(available / panels), MIN_MAIN_SIZE), 640)
+        size_h = min(max(int(self.center.winfo_height() * 0.5), MIN_MAIN_SIZE), 640)
         self.main_size = min(size_w, size_h)
         set_photo(self.original_label, self.original, self.main_size)
         set_photo(self.preview, self.image, self.main_size)
