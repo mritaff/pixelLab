@@ -11,6 +11,7 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 ## Sumário
 
 - [Requisitos e execução](#requisitos-e-execução)
+- [Testes](#testes)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Arquitetura e filosofia](#arquitetura-e-filosofia)
 - [Convenções de imagem](#convenções-de-imagem)
@@ -27,57 +28,196 @@ Projeto da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB
 
 ## Requisitos e execução
 
-**Requisitos:**
+### Requisitos
 
 - Python **3.10 ou superior** (o CI e o executável são gerados com Python 3.12)
 - `numpy==2.2.6`
 - `opencv-python==4.11.0.86`
 - `scipy==1.15.3` (FFT dos filtros de frequência, em `ops/frequency.py`)
-- `tkinter` (vem com o Python no Windows e no macOS; no Linux pode ser preciso instalar, por exemplo `sudo apt install python3-tk`)
+- `tkinter` (vem com o Python no Windows; no Linux instale `python3-tk`)
+- Para os testes de interface sem monitor: Xvfb (`xvfb`) e Tkinter no Linux. O CI também instala `scrot`; as capturas dos testes são feitas com Pillow, incluído em `requirements-dev.txt`.
 
-**Instalação e execução:**
+### Instalação no Linux
 
 ```bash
-python3.12 -m venv .venv
+sudo apt-get update
+sudo apt-get install -y python3 python3-venv python3-tk xvfb scrot
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-cd src
-python main.py
 ```
 
-No Windows PowerShell, crie e ative o ambiente com:
+### Instalação no Windows (PowerShell)
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-No Linux, instale também o pacote Tkinter da distribuição, se necessário. Os imports partem de `src/` (`core`, `ops` e `gui`), portanto o programa deve ser iniciado **de dentro de `src/`**.
+No macOS, use uma instalação do Python que inclua Tkinter. Os comandos de ambiente e instalação são:
 
-**Testes:** na raiz do repositório, com as dependências de desenvolvimento:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+A aplicação e os testes devem ser executados com o ambiente virtual ativado.
+
+### Iniciar a aplicação
+
+Ative o ambiente virtual e inicie a partir de `src/`, de modo que os imports internos (`core`, `ops` e `gui`) sejam resolvidos:
+
+```bash
+cd src
+python main.py
+```
+
+No PowerShell, o comando equivalente é:
+
+```powershell
+Set-Location src
+python main.py
+```
+
+A aplicação também pode ser aberta diretamente a partir da raiz:
+
+```bash
+python src/main.py
+```
+
+Para validar rapidamente a instalação sem abrir a janela, execute da raiz:
+
+```bash
+python src/main.py --selftest
+```
+
+O `--selftest` importa o registro de processos, aplica **Limiarização** a uma matriz 8×8 `uint8` e verifica a saída e os recursos `assets/icon.png` e `assets/flower.png`. Termina com código `0` se passar e `1` se falhar; é uma verificação de inicialização e recursos, não substitui os testes nem uma validação visual da interface.
+
+---
+
+## Testes
+
+Instale as dependências de desenvolvimento a partir da raiz, com o ambiente virtual ativado:
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m pytest
 ```
 
-Os testes reais da interface rodam sob display virtual com Xvfb. Sem display, exclua os testes de interface com `python -m pytest --ignore=tests/gui`:
+### Suíte completa e suítes individuais
+
+Na raiz do repositório:
 
 ```bash
-scripts/test_gui.sh                 # 1920x1080x24
-scripts/test_gui.sh 1366x768x24
+python -m pytest -v
 ```
 
-**Executáveis:** o workflow `.github/workflows/build.yml` roda os testes e compila os executáveis Windows e Linux. Em tags `v*`, publica `PixelLab.exe` (mais simples de distribuir), `PixelLab-pasta.zip` (abre mais rápido) e `PixelLab-linux`. O build Windows também pode ser iniciado por `workflow_dispatch`. Para compilar localmente no Windows:
+O comando acima executa os testes de processamento, I/O, lógica da interface e GUI. Os módulos sem interface também podem ser rodados individualmente:
+
+```bash
+python -m pytest -v tests/test_processes.py
+python -m pytest -v tests/test_io.py
+python -m pytest -v tests/test_gui_logic.py
+python -m pytest -v tests/test_evaluation_scenarios.py
+```
+
+- `test_processes.py`: registro, parâmetros, formatos de saída e janelas espaciais máximas aplicadas em imagens 8×8.
+- `test_io.py`: leitura e gravação, caminhos com acentos, PNG com alpha e imagens de 16 bits.
+- `test_gui_logic.py`: funções puras da interface, sem abrir Tkinter.
+- `test_evaluation_scenarios.py`: resultados comparados com referências independentes de NumPy/SciPy para os cenários de processamento.
+
+Em uma máquina sem display, a suíte completa ainda tenta criar a GUI se Tkinter estiver instalado; o fixture pula esses casos quando Tk retorna `TclError`. Para rodar intencionalmente apenas os testes sem interface (como no job Windows do CI):
+
+```bash
+python -m pytest -v --ignore=tests/gui
+```
+
+### Testes da interface gráfica
+
+Os testes em `tests/gui/` exercitam seleção de processos, parâmetros, prévias, aplicar/desfazer/refazer, salvamento, compatibilidade entre imagens e processos, conversão para cinza e cortes de layout. Requerem Tkinter e uma sessão gráfica.
+
+Em Linux sem monitor, instale Xvfb, Tkinter e a ferramenta de captura:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y xvfb python3-tk scrot
+```
+
+Com o ambiente virtual ativado e a raiz do projeto como diretório atual, use o script:
+
+```bash
+scripts/test_gui.sh                     # display virtual de 1920x1080x24
+scripts/test_gui.sh 1366x768x24         # testa os cenários compatíveis com 1366x768
+scripts/test_gui.sh 1920x1080x24 -v     # mesma resolução, com saída detalhada
+```
+
+O primeiro argumento do script é a resolução Xvfb; os argumentos seguintes são encaminhados ao pytest. Para executar diretamente em um display já disponível:
+
+```bash
+python -m pytest -v tests/gui/
+```
+
+Os testes de layout e de screenshots pedem uma janela exatamente em **1366×768** ou **1920×1080**. Eles pulam com uma mensagem explicativa se o display for menor ou se o gerenciador de janelas redimensionar a janela. Portanto, `skipped` nesses casos significa que a resolução necessária não estava disponível, não que um teste tenha falhado. No Xvfb de 1366×768, os casos que pedem 1920×1080 são pulados; para executar todos os cenários de layout e captura, use 1920×1080.
+
+Os screenshots são salvos em `artifacts/screenshots/` com nomes que indicam cenário e resolução. Essa pasta está no `.gitignore`; os arquivos locais não entram no Git. O CI também envia as capturas como artifact, mesmo quando os testes falham. Para listar as capturas locais:
+
+```bash
+ls -lh artifacts/screenshots/
+```
+
+### CI
+
+O workflow `.github/workflows/build.yml` tem um job `gui-tests` no Ubuntu que instala Xvfb e roda a suíte completa com display virtual de 1920×1080. O job Windows roda os testes sem interface com `python -m pytest --ignore=tests/gui`; os testes reais da GUI ficam no job Ubuntu. As capturas geradas no job são publicadas como artifact. Os builds Windows e Linux dependem dos testes GUI; o build Windows também roda a suíte sem GUI.
+
+---
+
+## Executáveis
+
+Em tags `v*`, o workflow publica na seção **Releases**:
+
+- `PixelLab.exe`: executável Windows único, mais simples de distribuir.
+- `PixelLab-pasta.zip`: versão Windows em pasta (`onedir`), que abre mais rápido.
+- `PixelLab-linux`: executável único para Linux.
+
+Os artifacts de build também ficam disponíveis nas execuções do workflow. Para iniciar um binário baixado, execute-o no sistema operacional correspondente:
+
+```bash
+chmod +x PixelLab-linux
+./PixelLab-linux
+```
 
 ```powershell
-python -m pip install -r requirements-dev.txt pyinstaller pillow
-python -m pytest
-pyinstaller --onefile --windowed --noconfirm --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
+.\PixelLab.exe
 ```
 
-Os executáveis publicados ficam na seção **Releases** do GitHub. `requirements-dev.txt` inclui o ambiente de execução, `pytest` e Pillow para capturas de teste; PyInstaller é ferramenta de build. Nenhum deles é dependência de runtime.
+### Compilar e validar localmente no Windows
+
+Na raiz do projeto, no PowerShell, com Python 3.12:
+
+```powershell
+python -m pip install -r requirements-dev.txt pyinstaller
+pyinstaller --onefile --windowed --noconfirm --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
+pyinstaller --onedir --windowed --noconfirm --name PixelLab --distpath dist-onedir --workpath build-onedir --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
+Compress-Archive -Path dist-onedir/PixelLab -DestinationPath PixelLab-pasta.zip -Force
+.\dist\PixelLab.exe --selftest
+.\dist-onedir\PixelLab\PixelLab.exe --selftest
+```
+
+### Compilar e validar localmente no Linux
+
+Na raiz do projeto, com Python, Tkinter e as dependências de desenvolvimento instaladas:
+
+```bash
+python -m pip install -r requirements-dev.txt pyinstaller
+pyinstaller --onefile --noconfirm --name PixelLab-linux --paths src --add-data "src/assets:assets" --collect-submodules scipy src/main.py
+./dist/PixelLab-linux --selftest
+```
+
+O build Linux usa `:` em `--add-data`; no Windows, o separador é `;`. `requirements-dev.txt` contém as dependências de runtime, `pytest` e Pillow para capturas; PyInstaller é uma ferramenta de build. Nenhum deles é dependência de runtime.
 
 ---
 
@@ -88,15 +228,23 @@ Os executáveis publicados ficam na seção **Releases** do GitHub. `requirement
 ├── README.md
 ├── requirements.txt       # dependências Python
 ├── requirements-dev.txt   # requirements.txt + pytest + Pillow
+├── .gitignore             # ignora ambientes, temporários e screenshots locais
 ├── .github/
 │   └── workflows/
 │       └── build.yml       # testes com Xvfb e builds Windows/Linux
 ├── scripts/
 │   └── test_gui.sh         # pytest com display virtual Xvfb
-├── tests/                  # testes unitários, de aceitação e da GUI
+├── tests/
+│   ├── conftest.py
+│   ├── test_processes.py   # registro, contratos, limites e janelas 8×8
+│   ├── test_io.py          # leitura e gravação
+│   ├── test_gui_logic.py   # lógica pura da interface
+│   ├── test_evaluation_scenarios.py # referências independentes de processamento
 │   └── gui/
 │       ├── conftest.py
-│       └── test_app.py
+│       └── test_app.py     # testes de interface, layout e screenshots
+├── artifacts/
+│   └── screenshots/        # capturas geradas pelos testes; ignoradas pelo Git
 ├── docs/
 │   └── ROTEIRO_AVALIACAO.md
 └── src/
@@ -163,6 +311,7 @@ ops/  →  core/processes.py  →  interface (gui/app.py, gui/loading.py)
 - `available_processes(is_gray)` filtra os processos válidos para o tipo da imagem atual.
 - A função auxiliar `_in("Categoria", Process(...), ...)` agrupa os processos e preenche `Process.category`. `PROCESSES` é montada com um bloco `*_in(...)` por categoria. Um processo fora de qualquer `_in` fica sem categoria e aparece apenas em **Todos**.
 - Os processos de frequência guardam em memória a FFT da última imagem processada (veja [Desempenho](#desempenho-e-execução-em-segundo-plano)).
+- `core/io.py` centraliza leitura e gravação de imagens; a seleção de arquivos e a interação com a pessoa usuária ficam na GUI.
 
 **Consequência principal:** adicionar um processo **não exige mexer na interface**. Basta criar a função em `ops/`, o adaptador `run_*` e uma entrada em `PROCESSES`, dentro do bloco `_in(...)` da categoria certa.
 
@@ -411,6 +560,10 @@ Um processo que só gera imagens acessórias (como a decomposição RGB) devolve
 - [ ] **Filtros espaciais têm o parâmetro de tamanho da janela:** `kind="int"`, `step=2` e `min` ímpar, para que o slider só produza valores ímpares. Respeite os limites da função usada (o `cv2.Sobel`, por exemplo, só aceita 3, 5 e 7). Para garantir valor ímpar também em chamadas fora da interface, o `run_*` pode passar `ksize | 1` (como fazem `run_laplacian` e `run_sobel`).
 - [ ] Parâmetros não numéricos usam `kind="bool"` ou `kind="choice"` (com `choices`).
 - [ ] Se o processo for adicionado, atualize a tabela de [Processos implementados](#processos-implementados).
+- [ ] Acrescente ou atualize os testes de contrato em `tests/test_processes.py`; para filtros espaciais, mantenha a verificação de janelas máximas em imagens 8×8.
+- [ ] Para processos com fórmulas ou parâmetros avaliáveis, acrescente uma referência independente em `tests/test_evaluation_scenarios.py`.
+- [ ] Se a mudança afetar a interface, inclua/atualize um caso em `tests/gui/test_app.py` e valide o layout em 1366×768 e 1920×1080.
+- [ ] Rode os testes pertinentes e a suíte completa: `python -m pytest -v` (ou `scripts/test_gui.sh` para a GUI sem display físico).
 
 ### Mudanças no contrato
 
@@ -499,14 +652,11 @@ Implementação: cada passo é um `Step` (`gui/app.py`) com o processo, os parâ
 ## Pontos em aberto e limitações
 
 - O histórico não é salvo como receita e só pode ser desfeito/refeito durante a sessão.
-- O workflow gera o executável Windows e o publica em Releases; a execução deve ser validada em outras máquinas e configurações antes da apresentação.
-- `core/io.py` concentra leitura e gravação de imagens. A seleção de arquivos e a exibição ficam na interface; `core/` não depende de Tkinter.
+- O workflow gera executáveis Windows e Linux. Em tags `v*`, publica o executável Windows único, a pasta Windows compactada e o executável Linux na seção Releases. A execução ainda deve ser validada em outras máquinas e configurações antes da apresentação.
 
 ## Autores
 
-- [Nome da pessoa autora 1]
-- [Nome da pessoa autora 2]
-- [Nome da pessoa autora 3]
+Projeto desenvolvido no âmbito da disciplina **Introdução ao Processamento Digital de Imagens** (UFPB, CI, DSC). Os nomes individuais dos integrantes não estão registrados neste repositório.
 
 ---
 
