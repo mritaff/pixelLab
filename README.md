@@ -67,7 +67,7 @@ python -m pytest
 ```powershell
 python -m pip install -r requirements-dev.txt pyinstaller pillow
 python -m pytest
-pyinstaller --onefile --windowed --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
+pyinstaller --onefile --windowed --noconfirm --name PixelLab --icon src/assets/icon.png --paths src --add-data "src/assets;assets" --collect-submodules scipy src/main.py
 ```
 
 Os executáveis publicados ficam na seção **Releases** do GitHub. `requirements-dev.txt` inclui o ambiente de execução e `pytest`; PyInstaller e Pillow são ferramentas de build, não dependências de runtime.

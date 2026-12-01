@@ -30,7 +30,7 @@ jobs:
 
       - name: Compilar
         run: >
-          pyinstaller --onefile --windowed
+          pyinstaller --onefile --windowed --noconfirm
           --name PixelLab
           --icon src/assets/icon.png
           --paths src
@@ -40,7 +40,7 @@ jobs:
 
       - name: Compilar pasta
         run: >
-          pyinstaller --onedir --windowed
+          pyinstaller --onedir --windowed --noconfirm
           --name PixelLab
           --distpath dist-onedir
           --workpath build-onedir
