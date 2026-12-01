@@ -440,7 +440,7 @@ Implementação: cada passo é um `Step` (`ui_test.py`) com o processo, os parâ
 
 - **Ambiente de execução:** já existe o `requirements.txt`. Falta validar a instalação do zero em outras máquinas e, se possível, oferecer um script de inicialização ou um executável.
 - **Receita de processos:** uma extensão possível do histórico é exportá-lo como "receita" (lista de processos e parâmetros) para reaplicar em outra imagem.
-- **Código legado:** `core/io.py` contém `open_file()` e `show_image()`, que **não são usados** pela interface atual. `open_file()` cria uma janela `Tk` própria e não deve ser chamado de dentro da `App` (dois `Tk()` no mesmo programa causam problemas). Eles podem ser removidos ou movidos para um script de testes. O ideal é que `core/` não dependa de Tkinter.
+- **Código legado:** `core/io.py` já contém apenas leitura e gravação de imagens; a seleção de arquivos e a exibição ficam na interface. `core/` não depende de Tkinter.
 
 ---
 
