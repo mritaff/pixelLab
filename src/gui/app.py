@@ -698,6 +698,12 @@ class App(tk.Tk):
     def notify(self, text: str):
         self.message.configure(text=text)
 
+    def report_callback_exception(self, exc, value, tb):
+        message = str(value).strip() or exc.__name__
+        if hasattr(self, "message"):
+            self.notify(f"Erro inesperado: {message}")
+        messagebox.showerror("Erro inesperado", message)
+
     def refresh_window(self):
         """Atualiza o título (* = alterações não salvas) e os dados no rodapé."""
         if self.original is None:
