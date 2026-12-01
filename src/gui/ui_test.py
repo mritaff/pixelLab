@@ -15,6 +15,7 @@ import base64
 import os
 import sys
 import tkinter as tk
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Any
 from tkinter import filedialog, messagebox, ttk
@@ -25,6 +26,7 @@ import numpy as np
 import gui.theme as theme
 from gui.theme import Frame, Label
 from ops.color import to_gray
+from ops.intensity import channel_histograms
 from core.io import load_image, save_image
 from core.models import CATEGORIES, Process, ProcessResult
 from core.paths import resource_path
@@ -72,6 +74,27 @@ def histogram_image(hist: np.ndarray, width: int = 512, height: int = 140) -> np
         if value:
             top = round(height - value / peak * (height - 4))
             image[top:height, round(i * bar):round((i + 1) * bar)] = bgr(theme.MUTED)
+    for text, x in (("0", 2), ("255", width - 26)):
+        cv2.putText(image, text, (x, height + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.38,
+                    bgr(theme.MUTED), 1, cv2.LINE_AA)
+    return image
+
+
+def channel_histogram_image(histograms: np.ndarray, width: int = 512,
+                            height: int = 140) -> np.ndarray:
+    """Desenha histogramas coloridos sobrepostos em B, G e R."""
+    def bgr(color):
+        return tuple(int(color[i:i + 2], 16) for i in (5, 3, 1))
+
+    image = np.full((height + 16, width, 3), bgr(theme.GAP), np.uint8)
+    colors = ((255, 0, 0), (0, 255, 0), (0, 0, 255))
+    peak = max(int(hist.max()) for hist in histograms) or 1
+    for channel, hist in enumerate(histograms):
+        points = np.column_stack((
+            np.linspace(0, width - 1, 256).round().astype(np.int32),
+            height - 1 - np.rint(hist * (height - 4) / peak).astype(np.int32),
+        ))
+        cv2.polylines(image, [points], False, colors[channel], 1, cv2.LINE_AA)
     for text, x in (("0", 2), ("255", width - 26)):
         cv2.putText(image, text, (x, height + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.38,
                     bgr(theme.MUTED), 1, cv2.LINE_AA)
@@ -445,6 +468,11 @@ class App(tk.Tk):
         self.params_process = None                 # processo com controles na caixa de parâmetros
         self.viewers = {}                          # "input"/"output" -> janela de zoom ao vivo
         self.process_var = tk.StringVar()          # processo marcado no menu Processos
+        self.histograms_var = tk.BooleanVar(value=False)
+        self.histogram_executor = ThreadPoolExecutor(max_workers=1)
+        self.histogram_generation = 0
+        self.histogram_poll_job = None
+        self.histogram_future = None
 
         self.build_menu_bar()
         self.bind_shortcuts()
@@ -512,6 +540,9 @@ class App(tk.Tk):
         self.view_menu = tk.Menu(bar, tearoff=False, postcommand=self.update_menu_states)
         self.view_menu.add_command(label="Ampliar entrada", accelerator="F2", command=self.zoom_input)
         self.view_menu.add_command(label="Ampliar prévia", accelerator="F3", command=self.zoom_output)
+        self.view_menu.add_checkbutton(label="Mostrar histogramas",
+                                       variable=self.histograms_var,
+                                       command=self.toggle_histograms)
         bar.add_cascade(label="Exibir", menu=self.view_menu, underline=1)
 
         # Um submenu por categoria, montado a partir de PROCESSES
@@ -550,6 +581,7 @@ class App(tk.Tk):
             self.edit_menu.entryconfigure(label, state=state(on_menu and enabled))
         self.view_menu.entryconfigure("Ampliar entrada", state=state(on_menu))
         self.view_menu.entryconfigure("Ampliar prévia", state=state(on_menu and self.can_apply))
+        self.view_menu.entryconfigure("Mostrar histogramas", state=state(on_menu))
         for p, submenu in self.process_entries:
             submenu.entryconfigure(p.name, state=state(on_menu and p.available_for(self.is_gray)))
 
@@ -681,6 +713,12 @@ class App(tk.Tk):
     def quit_app(self):
         if self.confirm_discard():
             self.cancel_preview()
+            if self.histogram_poll_job is not None:
+                self.after_cancel(self.histogram_poll_job)
+                self.histogram_poll_job = None
+            if self.histogram_future is not None:
+                self.histogram_future.cancel()
+            self.histogram_executor.shutdown(wait=False, cancel_futures=True)
             self.destroy()
 
     def close_image(self):
@@ -919,6 +957,22 @@ class App(tk.Tk):
                    command=self.save_preview).pack(side="left", padx=(6, 0))
 
         # Imagens acessórias, histogramas e métricas ficam embaixo
+        self.histogram_frame = Frame(view.inner, style="Workspace", padding=6)
+        Label(self.histogram_frame, text="Histogramas da entrada e da prévia",
+              style="WorkspaceTitle").pack(anchor="w", padx=10, pady=(8, 0))
+        histogram_row = Frame(self.histogram_frame, style="Workspace")
+        histogram_row.pack(anchor="w")
+        histogram_panels = []
+        for title in ("Entrada atual", "Prévia"):
+            panel = Frame(histogram_row, padding=6, style="Workspace")
+            panel.pack(side="left", padx=10)
+            Label(panel, text=title, style="Workspace").pack(anchor="w")
+            label = Label(panel, style="Workspace")
+            label.pack(anchor="w")
+            histogram_panels.append(label)
+        self.histogram_input_label, self.histogram_preview_label = histogram_panels
+        if not self.histograms_var.get():
+            self.histogram_frame.pack_forget()
         self.extras = Frame(view.inner, style="Workspace")
         self.extras.pack(anchor="nw", fill="x")
         self.outputs = None
@@ -989,6 +1043,7 @@ class App(tk.Tk):
         self.preview.image = photo
         self.update_viewer("input", self.image)
         self.schedule_main_resize()
+        self.refresh_histogram_display()
 
         self.category_box.configure(values=(ALL, *CATEGORIES))
         chosen = self.category_var.get()
@@ -1229,6 +1284,62 @@ class App(tk.Tk):
             self.outputs.pack(anchor="w", fill="x")
         else:
             self.extras.configure(height=1)   # sem filhos, o Frame não encolhe sozinho
+        self.refresh_histogram_display()
+
+    def toggle_histograms(self):
+        if self.screen == "menu":
+            self.refresh_histogram_display()
+
+    def refresh_histogram_display(self):
+        if self.screen != "menu" or not hasattr(self, "histogram_frame"):
+            return
+        self.histogram_generation += 1
+        generation = self.histogram_generation
+        if self.histogram_poll_job is not None:
+            self.after_cancel(self.histogram_poll_job)
+            self.histogram_poll_job = None
+        if not self.histograms_var.get():
+            if self.histogram_future is not None:
+                self.histogram_future.cancel()
+                self.histogram_future = None
+            self.histogram_frame.pack_forget()
+            return
+
+        self.histogram_frame.pack(before=self.extras, anchor="nw", fill="x")
+        image = self.image
+        output = (self.preview_result.image if self.preview_result is not None
+                  and self.preview_result.image is not None else None)
+        future = self.histogram_executor.submit(
+            lambda: (channel_histograms(image),
+                     channel_histograms(output) if output is not None else None))
+        self.histogram_future = future
+        self.poll_histograms(generation, future)
+
+    def poll_histograms(self, generation: int, future: Future):
+        if generation != self.histogram_generation or self.screen != "menu":
+            return
+        if not future.done():
+            self.histogram_poll_job = self.after(20, self.poll_histograms, generation, future)
+            return
+        self.histogram_poll_job = None
+        try:
+            input_hist, preview_hist = future.result()
+        except Exception:
+            return
+
+        def display(label, histograms):
+            if histograms is None:
+                label.configure(image="", text="Sem prévia")
+                label.image = None
+                return
+            chart = (histogram_image(histograms[0]) if len(histograms) == 1
+                     else channel_histogram_image(histograms))
+            photo = to_photo(chart, 512)
+            label.configure(image=photo, text="")
+            label.image = photo
+
+        display(self.histogram_input_label, input_hist)
+        display(self.histogram_preview_label, preview_hist)
 
     def schedule_main_resize(self, _event=None):
         if self.screen != "menu":

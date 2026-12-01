@@ -49,6 +49,15 @@ def histogram(image: np.ndarray):
     return np.bincount(image.ravel(), minlength=256)
 
 
+def channel_histograms(image: np.ndarray) -> np.ndarray:
+    """Calcula histogramas por canal: (1, 256) em cinza ou (3, 256) em BGR."""
+    channels = image[:, :, None] if image.ndim == 2 else image
+    return np.stack([
+        np.bincount(channels[:, :, channel].ravel(), minlength=256)
+        for channel in range(channels.shape[2])
+    ])
+
+
 def histogram_equalization(image: np.ndarray):
     """
     Equalização de histograma (somente escala de cinza).
