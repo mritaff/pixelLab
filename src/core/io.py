@@ -23,9 +23,9 @@ def open_file():
     )
 
     return image_path
-    
+
 def show_image(image):
-    
+
     cv2.imshow("Imagem Selecionada", image)
     cv2.waitKey(0)
     cv2.destroyAllWindows()
@@ -45,7 +45,11 @@ def load_image(path: str) -> np.ndarray:
     # JPEG não tem alpha. IMREAD_COLOR aplica a rotação EXIF (fotos de celular),
     # que o IMREAD_UNCHANGED ignoraria.
     flag = cv2.IMREAD_COLOR if ext in (".jpg", ".jpeg") else cv2.IMREAD_UNCHANGED
-    image = cv2.imread(path, flag)
+    try:
+        encoded = np.fromfile(path, dtype=np.uint8)
+        image = cv2.imdecode(encoded, flag)
+    except (OSError, cv2.error) as error:
+        raise ValueError(f"Não foi possível ler a imagem: {path}") from error
     if image is None:
         raise ValueError(f"Não foi possível ler a imagem: {path}")
 
@@ -59,5 +63,15 @@ def load_image(path: str) -> np.ndarray:
 
 
 def save_image(path: str, image: np.ndarray) -> None:
-    if not cv2.imwrite(path, image):
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in SUPPORTED:
+        raise ValueError(f"Formato não suportado: {ext}")
+    try:
+        success, encoded = cv2.imencode(ext, image)
+        if success:
+            encoded.tofile(path)
+            return
+    except (OSError, cv2.error) as error:
+        raise ValueError(f"Não foi possível salvar a imagem: {path}") from error
+    if not success:
         raise ValueError(f"Não foi possível salvar a imagem: {path}")
